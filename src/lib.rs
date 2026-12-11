@@ -102,9 +102,29 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 
+/// The decoder value that shows no mapping.
+///
+/// A decoder value is a code point in the BMP, or a value in the surrogate
+/// range. A surrogate is never a code point. Thus that range can hold the
+/// two values that are not code points: this value, and the values from
+/// [`SEQ_BASE`].
+pub(crate) const UNMAPPED: u16 = 0xDFFF;
+
+/// The decoder value for entry 0 of [`Table::seqs`]. The value
+/// `SEQ_BASE + n` is entry `n`.
+pub(crate) const SEQ_BASE: u16 = 0xD800;
+
+/// The value in [`Dec2::rows`] for a byte with no row.
+pub(crate) const NO_ROW: u8 = 0xFF;
+
 /// The table for one encoding.
 ///
 /// The generator writes these tables. They are not part of the public API.
+///
+/// Each mapping uses a `u16` and not a pointer, because a `u16` is smaller.
+/// A code is one byte (`0x00` to `0xFF`), or a lead byte and a trail byte
+/// (`lead << 8 | trail`). No two-byte code starts with `0x00`. Thus the two
+/// forms are different. No mapping file has a code point outside the BMP.
 pub(crate) struct Table {
     id: &'static str,
     apple_name: &'static str,
@@ -114,14 +134,43 @@ pub(crate) struct Table {
     lossy: bool,
     /// True if all 256 bytes have a mapping.
     complete: bool,
-    /// The text for each byte. An empty text shows a byte with no mapping.
-    dec1: &'static [&'static str; 256],
-    /// The two-byte codes, as `(lead, trail, text)`.
-    dec2: &'static [(u8, u8, &'static str)],
-    /// The mappings with one code point, in code point sequence.
-    enc1: &'static [(char, &'static [u8])],
-    /// The mappings with more than one code point, longest first.
-    enc_seq: &'static [(&'static str, &'static [u8])],
+    /// The decoder value for each byte. Refer to [`UNMAPPED`].
+    dec1: &'static [u16; 256],
+    /// The two-byte codes. `None` if the encoding has no two-byte codes.
+    dec2: Option<&'static Dec2>,
+    /// The texts with more than one code point, in text sequence, and the
+    /// code for each text. The decoder and the encoder both use this list.
+    seqs: &'static [(&'static str, u16)],
+    /// The mappings with one code point, as `(code point, code)`, in code
+    /// point sequence.
+    enc1: &'static [(u16, u16)],
+}
+
+/// The two-byte codes of one encoding, as a grid.
+///
+/// The grid has a row for each byte that starts a two-byte code. Each row
+/// has a column for each trail byte from [`Self::trail_min`]. Each cell holds
+/// a decoder value. Refer to [`UNMAPPED`].
+pub(crate) struct Dec2 {
+    /// The row for each byte, or [`NO_ROW`].
+    rows: [u8; 256],
+    /// The trail byte in the first column.
+    trail_min: u8,
+    /// The number of columns.
+    trail_count: u8,
+    grid: &'static [u16],
+}
+
+impl Dec2 {
+    /// Gives the decoder value for the two-byte code `lead`, `trail`.
+    pub(crate) fn get(&self, lead: u8, trail: u8) -> u16 {
+        let row = self.rows[usize::from(lead)];
+        let column = trail.wrapping_sub(self.trail_min);
+        if row == NO_ROW || column >= self.trail_count {
+            return UNMAPPED;
+        }
+        self.grid[usize::from(row) * usize::from(self.trail_count) + usize::from(column)]
+    }
 }
 
 impl Encoding {
@@ -229,14 +278,15 @@ impl Encoding {
     /// This is the "replacement" error mode in the standard. If
     /// [`Self::defines_every_byte`] is true, no byte becomes U+FFFD.
     pub fn decode(self, bytes: &[u8]) -> String {
-        codec::decode(self, bytes)
+        codec::decode(self, bytes, codec::DecodeMode::Replace)
+            .expect("only the fatal mode gives an error")
     }
 
     /// Decodes `bytes`. The first byte with no mapping gives an error.
     ///
     /// This is the "fatal" error mode in the standard.
     pub fn decode_strict(self, bytes: &[u8]) -> Result<String, DecodeError> {
-        codec::decode_strict(self, bytes)
+        codec::decode(self, bytes, codec::DecodeMode::Fatal)
     }
 
     /// Encodes `text`. The first code point with no byte gives an error.
@@ -245,7 +295,7 @@ impl Encoding {
     /// resource data. A type code of four characters must give four bytes. If
     /// the encoder replaces a character, you find the wrong resource.
     pub fn encode(self, text: &str) -> Result<Vec<u8>, EncodeError> {
-        codec::encode(self, text)
+        codec::encode(self, text, codec::EncodeMode::Fatal)
     }
 
     /// Encodes `text`. A code point with no byte becomes `&#NNN;`.
@@ -256,7 +306,8 @@ impl Encoding {
     /// contains the same characters. Use [`Self::encode`] for all data that
     /// is not form data.
     pub fn encode_html(self, text: &str) -> Vec<u8> {
-        codec::encode_html(self, text)
+        codec::encode(self, text, codec::EncodeMode::Html)
+            .expect("only the fatal mode gives an error")
     }
 }
 

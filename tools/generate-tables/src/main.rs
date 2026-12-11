@@ -44,10 +44,35 @@
 //! mapping tables". These bytes are the C0 control characters and DELETE.
 //! Each of them gives the character with the same value. Thus this tool adds
 //! them.
+//!
+//! # The format of the tables
+//!
+//! Each mapping uses a `u16` and not a pointer, because a `u16` is smaller.
+//! Refer to `Table` in `src/lib.rs`:
+//!
+//! - A decoder value is a code point in the BMP. A value in the surrogate
+//!   range is not a code point. `0xD800 + n` is entry `n` of the list of
+//!   texts with more than one code point. `0xDFFF` shows no mapping.
+//! - A code is one byte (`0x00` to `0xFF`), or a lead byte and a trail byte
+//!   (`lead << 8 | trail`). No lead byte is `0x00`. Thus the two forms are
+//!   different.
+//!
+//! No mapping file has a code point outside the BMP. This tool stops if a
+//! file has one.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
+
+/// The decoder value that shows no mapping. Refer to `UNMAPPED` in
+/// `src/lib.rs`.
+const UNMAPPED: u16 = 0xDFFF;
+/// The decoder value for entry 0 of the list of texts with more than one
+/// code point. Refer to `SEQ_BASE` in `src/lib.rs`.
+const SEQ_BASE: u16 = 0xD800;
+/// The row value that shows a byte with no row. Refer to `NO_ROW` in
+/// `src/lib.rs`.
+const NO_ROW: u8 = 0xFF;
 
 /// The identity of one encoding: its mapping file and its names.
 struct Spec {
@@ -68,8 +93,8 @@ struct Spec {
 /// The standard has only two of them. Mac OS Roman is `macintosh` and Mac OS
 /// Cyrillic is `x-mac-cyrillic`. The label `x-mac-ukrainian` also gives
 /// `x-mac-cyrillic`, which agrees with Apple. The mapping file `UKRAINE.TXT`
-/// tells us that Mac OS 9 put the Ukrainian characters into Mac OS Cyrillic.
-/// The other 19 encodings have no name in the standard. You can find them by
+/// says that Mac OS 9 put the Ukrainian characters into Mac OS Cyrillic.
+/// The other encodings have no name in the standard. You can find them by
 /// their identifier only.
 const ENCODINGS: &[Spec] = &[
     spec("ARABIC", "Arabic", "Mac OS Arabic"),
@@ -193,12 +218,365 @@ fn parse(source: &str, file: &str) -> Vec<Mapping> {
     out
 }
 
+/// Changes a code to the `u16` form: one byte, or `lead << 8 | trail`.
+fn code_value(stem: &str, code: &[u8]) -> u16 {
+    match *code {
+        [b] => u16::from(b),
+        [lead, trail] => {
+            // If the lead byte is 0x00, the value is the same as a one-byte
+            // code.
+            assert_ne!(lead, 0, "{stem}: a two-byte code cannot start with 0x00");
+            u16::from_be_bytes([lead, trail])
+        }
+        ref other => panic!("{stem}: unsupported {}-byte code", other.len()),
+    }
+}
+
+/// Changes a code point to the `u16` form of a decoder value.
+fn bmp_value(stem: &str, c: char) -> u16 {
+    u16::try_from(u32::from(c))
+        .unwrap_or_else(|_| panic!("{stem}: U+{:04X} is not in the BMP", u32::from(c)))
+}
+
+/// Writes a list of `u16` values, 16 on each line. `#[rustfmt::skip]` keeps
+/// this format.
+fn write_u16s(out: &mut String, indent: &str, values: &[u16]) {
+    for line in values.chunks(16) {
+        out.push_str(indent);
+        let items: Vec<String> = line.iter().map(|v| format!("0x{v:04X},")).collect();
+        out.push_str(&items.join(" "));
+        out.push('\n');
+    }
+}
+
+/// Gives a comment that shows a text. `{:?}` escapes the control
+/// characters.
+fn show(text: &str) -> String {
+    let mut chars = text.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) => format!("{c:?}"),
+        _ => format!("{text:?}"),
+    }
+}
+
+/// The values of one table, as the crate reads them. [`build_table`] makes
+/// them from a mapping file. The `emit_*` functions write them as Rust. Thus
+/// the knowledge of the table format is in one function, and the Rust syntax
+/// is in the others.
+struct BuiltTable {
+    /// The name of the static, for example `ROMAN`.
+    name: String,
+    directional: bool,
+    lossy: bool,
+    complete: bool,
+    /// The decoder value and the text of each byte. An empty text shows a
+    /// byte with no mapping.
+    dec1: Vec<(u16, String)>,
+    /// The texts with more than one code point, in text sequence, and the
+    /// code of each.
+    seqs: Vec<(String, u16)>,
+    /// The code point, the code, and the text of each mapping with one code
+    /// point, in code point sequence.
+    enc1: Vec<(u16, u16, String)>,
+    /// The two-byte codes, if the encoding has them.
+    grid: Option<Grid>,
+}
+
+/// The two-byte codes of one table. Refer to `Dec2` in `src/lib.rs`.
+struct Grid {
+    trail_min: u8,
+    trail_count: u8,
+    rows: [u8; 256],
+    /// Each row byte, with the decoder value of each column.
+    cells: Vec<(u8, Vec<u16>)>,
+}
+
+/// Builds the table of one encoding from its mappings.
+fn build_table(spec: &Spec, mappings: Vec<Mapping>) -> BuiltTable {
+    let Spec { stem, .. } = spec;
+    let name = (*stem).to_string();
+
+    // For the decoder: the text for each one-byte code and for each
+    // two-byte code. An empty text shows a code with no mapping. A mapping
+    // cannot give an empty text, because each mapping has one code point or
+    // more.
+    let mut dec1 = vec![String::new(); 256];
+    let mut dec2: BTreeMap<(u8, u8), String> = BTreeMap::new();
+
+    // For the encoder: the opposite direction. The bytes are in sequence
+    // from the lowest. Thus the lowest byte wins if more than one byte gives
+    // the same text. This is how the tables with directions give one byte
+    // again.
+    let mut enc: BTreeMap<String, u16> = BTreeMap::new();
+    let mut directional = false;
+    // The text that more than one code gives. The encoder cannot know which
+    // code made this text. Thus those bytes are not correct after the two
+    // operations.
+    let mut collisions: BTreeMap<String, usize> = BTreeMap::new();
+
+    for m in &mappings {
+        directional |= m.directional;
+        *collisions.entry(m.text.clone()).or_default() += 1;
+        match m.code[..] {
+            [b] => {
+                if dec1[b as usize].is_empty() {
+                    dec1[b as usize] = m.text.clone();
+                }
+            }
+            [lead, trail] => {
+                let old = dec2.insert((lead, trail), m.text.clone());
+                assert!(
+                    old.is_none(),
+                    "{stem}: two mappings for {lead:02X}{trail:02X}"
+                );
+            }
+            ref other => panic!("{stem}: unsupported {}-byte code", other.len()),
+        }
+        enc.entry(m.text.clone())
+            .or_insert_with(|| code_value(stem, &m.code));
+    }
+
+    // Add the C0 control characters and DELETE that Apple does not include.
+    // Add them only where the mapping file gives no mapping. The mapping file
+    // must always win.
+    //
+    // Mac OS Keyboard gives key symbols to 22 of these bytes. For example,
+    // byte 0x02 is U+21E5 LEFTWARDS ARROW TO BAR. That font has no byte for
+    // the control character itself. Thus the encoder must not get an entry
+    // for it. Without this rule, the text U+0002 encodes to byte 0x02, and
+    // that byte decodes to U+21E5.
+    for byte in (0x00..=0x1Fu8).chain(std::iter::once(0x7F)) {
+        if !dec1[byte as usize].is_empty() {
+            continue;
+        }
+        let control = char::from(byte).to_string();
+        dec1[byte as usize] = control.clone();
+        enc.entry(control).or_insert(u16::from(byte));
+    }
+
+    // A text with more than one code point goes into one list, in text
+    // sequence. The decoder finds the text by its position in the list. The
+    // encoder does a binary search on the list. Each such text is also in
+    // `enc`, because each mapping goes into `enc`.
+    let seqs: Vec<(String, u16)> = enc
+        .iter()
+        .filter(|(text, _)| text.chars().nth(1).is_some())
+        .map(|(text, code)| (text.clone(), *code))
+        .collect();
+    assert!(
+        seqs.len() < usize::from(UNMAPPED - SEQ_BASE),
+        "{stem}: too many texts with more than one code point"
+    );
+    let value = |text: &str| -> u16 {
+        if text.is_empty() {
+            return UNMAPPED;
+        }
+        let mut chars = text.chars();
+        match (chars.next(), chars.next()) {
+            (Some(c), None) => bmp_value(stem, c),
+            _ => {
+                let index = seqs
+                    .binary_search_by(|(t, _)| t.as_str().cmp(text))
+                    .unwrap();
+                SEQ_BASE + u16::try_from(index).unwrap()
+            }
+        }
+    };
+
+    // A mapping with one code point goes into a list for a binary search.
+    let enc1: Vec<(u16, u16, String)> = enc
+        .iter()
+        .filter_map(|(text, code)| {
+            let mut chars = text.chars();
+            match (chars.next(), chars.next()) {
+                (Some(c), None) => Some((bmp_value(stem, c), *code, text.clone())),
+                _ => None,
+            }
+        })
+        .collect();
+
+    // The rows of the two-byte grid. A byte gets a row if a two-byte code
+    // starts with it.
+    let row_bytes: BTreeSet<u8> = dec2.keys().map(|(lead, _)| *lead).collect();
+    assert!(
+        row_bytes.len() < usize::from(NO_ROW),
+        "{stem}: too many rows"
+    );
+
+    // The grid has a row for each byte in `row_bytes`, and a column for each
+    // trail byte from the lowest to the highest.
+    let grid = (!row_bytes.is_empty()).then(|| {
+        let trail_min = dec2.keys().map(|(_, t)| *t).min().unwrap();
+        let trail_max = dec2.keys().map(|(_, t)| *t).max().unwrap();
+        let mut rows = [NO_ROW; 256];
+        for (row, byte) in row_bytes.iter().enumerate() {
+            rows[*byte as usize] = u8::try_from(row).unwrap();
+        }
+        let cells = row_bytes
+            .iter()
+            .map(|byte| {
+                let row = (trail_min..=trail_max)
+                    .map(|trail| dec2.get(&(*byte, trail)).map_or(UNMAPPED, |t| value(t)))
+                    .collect();
+                (*byte, row)
+            })
+            .collect();
+        Grid {
+            trail_min,
+            trail_count: trail_max - trail_min + 1,
+            rows,
+            cells,
+        }
+    });
+
+    BuiltTable {
+        name,
+        directional,
+        lossy: collisions.values().any(|n| *n > 1),
+        // `Encoding::defines_every_byte` reads this value. The generator knows
+        // the value when it writes the table. Thus the crate does not examine
+        // 256 entries at each call.
+        complete: dec1.iter().all(|text| !text.is_empty()),
+        dec1: dec1
+            .iter()
+            .map(|text| (value(text), text.clone()))
+            .collect(),
+        seqs,
+        enc1,
+        grid,
+    }
+}
+
+/// Writes the static `Table` of one encoding, and its `Dec2` if it has one.
+fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
+    let Spec {
+        variant,
+        apple_name,
+        whatwg_name,
+        labels,
+        ..
+    } = spec;
+    let BuiltTable { name, .. } = table;
+    writeln!(out, "pub(crate) static {name}: Table = Table {{").unwrap();
+    writeln!(out, "    id: {:?},", variant_id(variant)).unwrap();
+    writeln!(out, "    apple_name: {apple_name:?},").unwrap();
+    match whatwg_name {
+        Some(n) => writeln!(out, "    whatwg_name: Some({n:?}),").unwrap(),
+        None => writeln!(out, "    whatwg_name: None,").unwrap(),
+    }
+    writeln!(out, "    labels: &{labels:?},").unwrap();
+    writeln!(out, "    directional: {},", table.directional).unwrap();
+    writeln!(out, "    lossy: {},", table.lossy).unwrap();
+    writeln!(out, "    complete: {},", table.complete).unwrap();
+
+    out.push_str("    dec1: &[\n");
+    for (byte, (value, text)) in table.dec1.iter().enumerate() {
+        let shown = if text.is_empty() {
+            "no mapping".to_string()
+        } else {
+            show(text)
+        };
+        writeln!(out, "        0x{value:04X}, // 0x{byte:02X} {shown}").unwrap();
+    }
+    out.push_str("    ],\n");
+
+    if table.grid.is_some() {
+        writeln!(out, "    dec2: Some(&{name}_DEC2),").unwrap();
+    } else {
+        out.push_str("    dec2: None,\n");
+    }
+
+    out.push_str("    seqs: &[\n");
+    for (text, code) in &table.seqs {
+        writeln!(out, "        ({text:?}, 0x{code:02X}),").unwrap();
+    }
+    out.push_str("    ],\n");
+
+    out.push_str("    enc1: &[\n");
+    for (c, code, text) in &table.enc1 {
+        writeln!(out, "        (0x{c:04X}, 0x{code:02X}), // {}", show(text)).unwrap();
+    }
+    out.push_str("    ],\n};\n\n");
+
+    if let Some(grid) = &table.grid {
+        writeln!(
+            out,
+            "/// The two-byte codes of {apple_name}.\n#[rustfmt::skip]\n\
+             static {name}_DEC2: Dec2 = Dec2 {{"
+        )
+        .unwrap();
+        writeln!(out, "    trail_min: 0x{:02X},", grid.trail_min).unwrap();
+        writeln!(out, "    trail_count: {},", grid.trail_count).unwrap();
+        out.push_str("    rows: [\n");
+        for (i, line) in grid.rows.chunks(16).enumerate() {
+            let items: Vec<String> = line.iter().map(|r| format!("0x{r:02X},")).collect();
+            writeln!(out, "        {} // 0x{:X}0", items.join(" "), i).unwrap();
+        }
+        out.push_str("    ],\n    grid: &[\n");
+        for (byte, cells) in &grid.cells {
+            writeln!(
+                out,
+                "        // Lead byte 0x{byte:02X}, trail bytes from 0x{:02X}",
+                grid.trail_min
+            )
+            .unwrap();
+            write_u16s(out, "        ", cells);
+        }
+        out.push_str("    ],\n};\n\n");
+    }
+}
+
+/// Writes `Encoding::table`, the list `ALL`, and the enum `Encoding`.
+fn emit_encodings(out: &mut String, tables: &[(&Spec, BuiltTable)]) {
+    out.push_str("impl Encoding {\n    /// Gives the table for this encoding.\n");
+    out.push_str("    pub(crate) fn table(self) -> &'static Table {\n        match self {\n");
+    for (spec, table) in tables {
+        writeln!(
+            out,
+            "            Encoding::{} => &{},",
+            spec.variant, table.name
+        )
+        .unwrap();
+    }
+    out.push_str("        }\n    }\n}\n\n");
+
+    out.push_str(
+        "/// All the encodings in this crate, in Apple's sequence.\npub const ALL: &[Encoding] = &[\n",
+    );
+    for (spec, _) in tables {
+        writeln!(out, "    Encoding::{},", spec.variant).unwrap();
+    }
+    out.push_str("];\n\n");
+
+    out.push_str("/// The encodings. The generator writes this list and the tables together,\n/// so the two always agree.\n");
+    out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]\n#[non_exhaustive]\npub enum Encoding {\n");
+    for (spec, _) in tables {
+        writeln!(out, "    /// {}.", spec.apple_name).unwrap();
+        writeln!(out, "    {},", spec.variant).unwrap();
+    }
+    out.push_str("}\n");
+}
+
 fn main() {
     // This crate lives at <root>/tools/generate-tables.
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
         .nth(2)
         .expect("the generator must sit two directories below the repository root");
+    let tables: Vec<(&Spec, BuiltTable)> = ENCODINGS
+        .iter()
+        .map(|spec| {
+            let path = root.join("data/apple").join(format!("{}.TXT", spec.stem));
+            let source = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+                panic!(
+                    "cannot read {}: {e}\nDo ./scripts/fetch-sources.sh first.",
+                    path.display()
+                )
+            });
+            (spec, build_table(spec, parse(&source, spec.stem)))
+        })
+        .collect();
+
     let mut generated = String::new();
     generated.push_str(
         "//! The tables for all the encodings.\n\
@@ -209,171 +587,13 @@ fn main() {
          //!\n\
          //! Each table tells you, for one encoding, which byte shows which\n\
          //! character. `SOURCES.lock` gives the address and the checksum of\n\
-         //! each mapping file.\n\n\
-         use crate::Table;\n\n",
+         //! each mapping file. `Table` in `src/lib.rs` gives the format.\n\n\
+         use crate::{Dec2, Table};\n\n",
     );
-
-    let mut variants = Vec::new();
-
-    for Spec {
-        stem,
-        variant,
-        apple_name,
-        whatwg_name,
-        labels,
-    } in ENCODINGS
-    {
-        let path = root.join("data/apple").join(format!("{stem}.TXT"));
-        let source = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-            panic!(
-                "cannot read {}: {e}\nDo ./scripts/fetch-sources.sh first.",
-                path.display()
-            )
-        });
-        let mappings = parse(&source, stem);
-
-        // For the decoder: one byte, or two bytes for some Indic ligature
-        // codes. An empty text shows a byte with no mapping. A mapping cannot
-        // give an empty text, because each mapping has one code point or
-        // more.
-        let mut dec1 = vec![String::new(); 256];
-        let mut dec2: BTreeMap<(u8, u8), String> = BTreeMap::new();
-
-        // For the encoder: the opposite direction. The bytes are in sequence
-        // from the lowest. Thus the lowest byte wins if more than one byte
-        // gives the same text. This is how the tables with directions give
-        // one byte again.
-        let mut enc: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-        let mut directional = false;
-        // The text that more than one code gives. The encoder cannot know
-        // which code made this text. Thus those bytes are not correct after
-        // the two operations.
-        let mut collisions: BTreeMap<String, usize> = BTreeMap::new();
-
-        for m in &mappings {
-            directional |= m.directional;
-            *collisions.entry(m.text.clone()).or_default() += 1;
-            match m.code[..] {
-                [b] => {
-                    if dec1[b as usize].is_empty() {
-                        dec1[b as usize] = m.text.clone();
-                    }
-                }
-                [lead, trail] => {
-                    dec2.entry((lead, trail)).or_insert_with(|| m.text.clone());
-                }
-                ref other => panic!("{stem}: unsupported {}-byte code", other.len()),
-            }
-            enc.entry(m.text.clone()).or_insert_with(|| m.code.clone());
-        }
-
-        // Add the C0 control characters and DELETE that Apple does not
-        // include. Add them only where the mapping file gives no mapping. The
-        // mapping file must always win.
-        //
-        // Mac OS Keyboard gives key symbols to 22 of these bytes. For
-        // example, byte 0x02 is U+21E5 LEFTWARDS ARROW TO BAR. That font has
-        // no byte for the control character itself. Thus the encoder must not
-        // get an entry for it. Without this rule, the text U+0002 encodes to
-        // byte 0x02, and that byte decodes to U+21E5.
-        for byte in (0x00..=0x1Fu8).chain(std::iter::once(0x7F)) {
-            if !dec1[byte as usize].is_empty() {
-                continue;
-            }
-            let control = char::from(byte).to_string();
-            dec1[byte as usize] = control.clone();
-            enc.entry(control).or_insert_with(|| vec![byte]);
-        }
-
-        // A mapping with one code point goes into a list for a binary
-        // search. Only a few mappings have more than one code point. They go
-        // into a short list, from the longest to the shortest. The encoder
-        // examines that list first at each position. Thus the longest match
-        // wins.
-        let mut enc1: Vec<(char, Vec<u8>)> = Vec::new();
-        let mut enc_seq: Vec<(String, Vec<u8>)> = Vec::new();
-        for (text, code) in &enc {
-            let mut chars = text.chars();
-            match (chars.next(), chars.next()) {
-                (Some(c), None) => enc1.push((c, code.clone())),
-                _ => enc_seq.push((text.clone(), code.clone())),
-            }
-        }
-        enc1.sort_by_key(|(c, _)| *c);
-        enc_seq.sort_by(|a, b| {
-            b.0.chars()
-                .count()
-                .cmp(&a.0.chars().count())
-                .then_with(|| a.0.cmp(&b.0))
-        });
-
-        writeln!(generated, "pub(crate) static {stem}: Table = Table {{").unwrap();
-        writeln!(generated, "    id: {:?},", variant_id(variant)).unwrap();
-        writeln!(generated, "    apple_name: {apple_name:?},").unwrap();
-        match whatwg_name {
-            Some(n) => writeln!(generated, "    whatwg_name: Some({n:?}),").unwrap(),
-            None => writeln!(generated, "    whatwg_name: None,").unwrap(),
-        }
-        writeln!(generated, "    labels: &{labels:?},").unwrap();
-        writeln!(generated, "    directional: {directional},").unwrap();
-        let lossy = collisions.values().any(|n| *n > 1);
-        writeln!(generated, "    lossy: {lossy},").unwrap();
-        // `Encoding::defines_every_byte` reads this value. The generator
-        // knows the value when it writes the table. Thus the crate does not
-        // examine 256 entries at each call.
-        let complete = dec1.iter().all(|text| !text.is_empty());
-        writeln!(generated, "    complete: {complete},").unwrap();
-
-        generated.push_str("    dec1: &[\n");
-        for (byte, text) in dec1.iter().enumerate() {
-            writeln!(generated, "        {text:?}, // 0x{byte:02X}").unwrap();
-        }
-        generated.push_str("    ],\n");
-
-        generated.push_str("    dec2: &[\n");
-        for ((lead, trail), text) in &dec2 {
-            writeln!(
-                generated,
-                "        (0x{lead:02X}, 0x{trail:02X}, {text:?}),"
-            )
-            .unwrap();
-        }
-        generated.push_str("    ],\n");
-
-        generated.push_str("    enc1: &[\n");
-        for (c, code) in &enc1 {
-            writeln!(generated, "        ({:?}, &{code:?}),", c).unwrap();
-        }
-        generated.push_str("    ],\n");
-
-        generated.push_str("    enc_seq: &[\n");
-        for (text, code) in &enc_seq {
-            writeln!(generated, "        ({text:?}, &{code:?}),").unwrap();
-        }
-        generated.push_str("    ],\n};\n\n");
-
-        variants.push((*variant, *stem));
+    for (spec, table) in &tables {
+        emit_table(&mut generated, spec, table);
     }
-
-    generated.push_str("impl Encoding {\n    /// Gives the table for this encoding.\n");
-    generated.push_str("    pub(crate) fn table(self) -> &'static Table {\n        match self {\n");
-    for (variant, stem) in &variants {
-        writeln!(generated, "            Encoding::{variant} => &{stem},").unwrap();
-    }
-    generated.push_str("        }\n    }\n}\n\n");
-
-    generated.push_str("/// All the encodings in this crate, in Apple's sequence.\npub const ALL: &[Encoding] = &[\n");
-    for (variant, _) in &variants {
-        writeln!(generated, "    Encoding::{variant},").unwrap();
-    }
-    generated.push_str("];\n\n");
-
-    generated.push_str("/// The encodings. The generator writes this list and the tables together,\n/// so the two always agree.\n");
-    generated.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]\n#[non_exhaustive]\npub enum Encoding {\n");
-    for (variant, _) in &variants {
-        writeln!(generated, "    {variant},").unwrap();
-    }
-    generated.push_str("}\n");
+    emit_encodings(&mut generated, &tables);
 
     let out = root.join("src/tables.rs");
     std::fs::write(&out, generated).unwrap();

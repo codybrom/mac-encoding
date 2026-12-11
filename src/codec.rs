@@ -9,26 +9,32 @@
 use alloc::string::{String, ToString as _};
 use alloc::vec::Vec;
 
-use crate::{DecodeError, EncodeError, Encoding, Table};
+use crate::{DecodeError, EncodeError, Encoding, Table, SEQ_BASE, UNMAPPED};
 
 /// U+FFFD. The "replacement" error mode in section 4.1 writes this character.
 const REPLACEMENT: char = '\u{FFFD}';
 
-/// Finds a pair of bytes in the two-byte codes.
-///
-/// Only Mac OS Devanagari, Gujarati, and Gurmukhi have two-byte codes. These
-/// codes are for some ligature forms and halant forms. Apple writes such a
-/// code as `0xE8+0xE9`. The list is in sequence, but it has ten entries or
-/// fewer. Thus a simple search is faster than a binary search.
-fn lookup2(table: &Table, lead: u8, trail: u8) -> Option<&'static str> {
-    table
-        .dec2
-        .iter()
-        .find(|(l, t, _)| *l == lead && *t == trail)
-        .map(|(_, _, text)| *text)
+/// Writes the text for a decoder value. The value must not be [`UNMAPPED`].
+fn push_value(out: &mut String, table: &Table, value: u16) {
+    if (SEQ_BASE..UNMAPPED).contains(&value) {
+        out.push_str(table.seqs[usize::from(value - SEQ_BASE)].0);
+    } else {
+        // A value outside the surrogate range is always a code point.
+        out.extend(char::from_u32(u32::from(value)));
+    }
 }
 
-/// Decodes `bytes`. The `fatal` flag controls the bytes with no mapping.
+/// The result of one step of the decoder.
+enum Step {
+    /// A mapping: its decoder value and its number of bytes.
+    Text(u16, usize),
+    /// No mapping for the byte.
+    Error,
+}
+
+/// Decodes the code that starts with `byte`.
+///
+/// `next` is the byte after `byte`, if the input has one.
 ///
 /// This function does not do step 2 of section 9.1. That step says "if byte
 /// is an ASCII byte, then return a code point whose value is byte". Mac OS
@@ -37,137 +43,162 @@ fn lookup2(table: &Table, lead: u8, trail: u8) -> Option<&'static str> {
 /// at byte `0x41`. Step 2 gives the wrong character for these three
 /// encodings. The table gives the same result as step 2 for all the other
 /// encodings.
-fn decode_inner(encoding: Encoding, bytes: &[u8], fatal: bool) -> Result<String, DecodeError> {
+///
+/// The function examines the two-byte codes first. Thus the longest match
+/// wins. If not, the decoder reads a two-byte code as two one-byte codes.
+fn step(table: &Table, byte: u8, next: Option<u8>) -> Step {
+    if let (Some(dec2), Some(trail)) = (table.dec2, next) {
+        let value = dec2.get(byte, trail);
+        if value != UNMAPPED {
+            return Step::Text(value, 2);
+        }
+    }
+
+    let value = table.dec1[usize::from(byte)];
+    if value != UNMAPPED {
+        return Step::Text(value, 1);
+    }
+
+    // Step 4 of section 9.1: the index has no code point for this byte.
+    Step::Error
+}
+
+/// What the decoder does with a code that has no mapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DecodeMode {
+    /// The "replacement" error mode of section 4.1: write U+FFFD.
+    Replace,
+    /// The "fatal" error mode of section 4.1: give an error.
+    Fatal,
+}
+
+/// Decodes `bytes`. `mode` controls the codes with no mapping.
+pub(crate) fn decode(
+    encoding: Encoding,
+    bytes: &[u8],
+    mode: DecodeMode,
+) -> Result<String, DecodeError> {
     let table = encoding.table();
     let mut out = String::with_capacity(bytes.len());
     let mut i = 0;
-
-    while i < bytes.len() {
-        // Examine the longest match first. If not, the decoder reads a
-        // two-byte code as two one-byte codes. A table with no two-byte
-        // codes does not do this step.
-        if !table.dec2.is_empty() && i + 1 < bytes.len() {
-            if let Some(text) = lookup2(table, bytes[i], bytes[i + 1]) {
-                out.push_str(text);
-                i += 2;
-                continue;
+    while let Some(&byte) = bytes.get(i) {
+        match step(table, byte, bytes.get(i + 1).copied()) {
+            Step::Text(value, len) => {
+                push_value(&mut out, table, value);
+                i += len;
+            }
+            Step::Error => {
+                if mode == DecodeMode::Fatal {
+                    return Err(DecodeError {
+                        encoding,
+                        byte,
+                        index: i,
+                    });
+                }
+                out.push(REPLACEMENT);
+                i += 1;
             }
         }
-
-        let text = table.dec1[bytes[i] as usize];
-        if text.is_empty() {
-            // Step 4 of section 9.1: the index has no code point for this byte.
-            if fatal {
-                return Err(DecodeError {
-                    encoding,
-                    byte: bytes[i],
-                    index: i,
-                });
-            }
-            out.push(REPLACEMENT);
-        } else {
-            out.push_str(text);
-        }
-        i += 1;
     }
-
     Ok(out)
 }
 
-pub(crate) fn decode(encoding: Encoding, bytes: &[u8]) -> String {
-    decode_inner(encoding, bytes, false).expect("only the fatal mode gives an error")
-}
-
-pub(crate) fn decode_strict(encoding: Encoding, bytes: &[u8]) -> Result<String, DecodeError> {
-    decode_inner(encoding, bytes, true)
-}
-
-/// Finds the bytes for the longest mapping at the start of `rest`.
+/// Finds the code for the longest mapping at the start of `rest`.
 ///
-/// The result has the bytes and the number of bytes of `rest` that they
-/// replace. The function examines the mappings with more than one code point
-/// first. These are in sequence from the longest to the shortest. Thus the
-/// longest mapping wins. For example, in Mac OS Symbol, `®` with U+F87F
-/// after it is one byte. A `®` alone is a different byte.
-fn encode_prefix(table: &Table, rest: &str) -> Option<(&'static [u8], usize)> {
-    for (text, code) in table.enc_seq {
-        if rest.starts_with(text) {
-            return Some((code, text.len()));
-        }
+/// The result has the code and the number of bytes of `rest` that it
+/// replaces. The function examines the mappings with more than one code
+/// point first. Thus the longest mapping wins. For example, in Mac OS
+/// Symbol, `®` with U+F87F after it is one byte. A `®` alone is a different
+/// byte.
+fn encode_prefix(table: &Table, rest: &str) -> Option<(u16, usize)> {
+    let c = rest.chars().next()?;
+    let first = &rest[..c.len_utf8()];
+
+    // The list is in text sequence. Thus the texts that start with `first`
+    // are adjacent, and the first of them is the first text that is not
+    // less than `first`.
+    let start = table.seqs.partition_point(|(text, _)| *text < first);
+    let longest = table.seqs[start..]
+        .iter()
+        .take_while(|(text, _)| text.starts_with(first))
+        .filter(|(text, _)| rest.starts_with(text))
+        .max_by_key(|(text, _)| text.len());
+    if let Some((text, code)) = longest {
+        return Some((*code, text.len()));
     }
 
-    let c = rest.chars().next()?;
+    let key = u16::try_from(u32::from(c)).ok()?;
     table
         .enc1
-        .binary_search_by_key(&c, |(k, _)| *k)
+        .binary_search_by_key(&key, |(k, _)| *k)
         .ok()
         .map(|i| (table.enc1[i].1, c.len_utf8()))
 }
 
-/// Encodes `text` in the "fatal" error mode of section 4.1.
+/// Writes a code: one byte, or a lead byte and a trail byte.
+fn push_code(out: &mut Vec<u8>, code: u16) {
+    match u8::try_from(code) {
+        Ok(byte) => out.push(byte),
+        Err(_) => out.extend_from_slice(&code.to_be_bytes()),
+    }
+}
+
+/// What the encoder does with a code point that has no code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EncodeMode {
+    /// The "fatal" error mode of section 4.1: give an error.
+    Fatal,
+    /// The "html" error mode of section 4.1: write `&#`, then the value of
+    /// the code point in base ten, then `;`.
+    Html,
+}
+
+/// Encodes `text`. `mode` controls the code points with no code.
 ///
 /// This function does not do step 2 of section 9.2. The cause is the same as
-/// for [`decode_inner`] and step 2 of the decoder.
+/// for [`step`] and step 2 of the decoder.
 ///
 /// If more than one code gives the same text, the lowest code wins. Refer to
 /// [`Encoding::decode_is_lossy`] for the encodings with this condition.
-pub(crate) fn encode(encoding: Encoding, text: &str) -> Result<Vec<u8>, EncodeError> {
+pub(crate) fn encode(
+    encoding: Encoding,
+    text: &str,
+    mode: EncodeMode,
+) -> Result<Vec<u8>, EncodeError> {
     let table = encoding.table();
     let mut out = Vec::with_capacity(text.len());
     let mut i = 0;
 
     while i < text.len() {
-        match encode_prefix(table, &text[i..]) {
+        let rest = &text[i..];
+        match encode_prefix(table, rest) {
             Some((code, consumed)) => {
-                out.extend_from_slice(code);
+                push_code(&mut out, code);
                 i += consumed;
             }
             None => {
-                // Step 4 of section 9.2: return error with codePoint.
-                let code_point = text[i..]
-                    .chars()
-                    .next()
-                    .expect("index is on a char boundary");
-                return Err(EncodeError {
-                    encoding,
-                    code_point,
-                    index: i,
-                });
-            }
-        }
-    }
-
-    Ok(out)
-}
-
-/// Encodes `text` in the "html" error mode of section 4.1.
-///
-/// A code point with no byte becomes `&#`, then its value in base ten, then
-/// `;`.
-pub(crate) fn encode_html(encoding: Encoding, text: &str) -> Vec<u8> {
-    let table = encoding.table();
-    let mut out = Vec::with_capacity(text.len());
-    let mut i = 0;
-
-    while i < text.len() {
-        match encode_prefix(table, &text[i..]) {
-            Some((code, consumed)) => {
-                out.extend_from_slice(code);
-                i += consumed;
-            }
-            None => {
-                let c = text[i..]
-                    .chars()
-                    .next()
-                    .expect("index is on a char boundary");
-                out.extend_from_slice(b"&#");
-                // For a u32, `to_string` gives the shortest base-ten form.
-                out.extend_from_slice((c as u32).to_string().as_bytes());
-                out.push(b';');
+                let c = rest.chars().next().expect("index is on a char boundary");
+                match mode {
+                    EncodeMode::Fatal => {
+                        // Step 4 of section 9.2: return error with codePoint.
+                        return Err(EncodeError {
+                            encoding,
+                            code_point: c,
+                            index: i,
+                        });
+                    }
+                    EncodeMode::Html => {
+                        out.extend_from_slice(b"&#");
+                        // For a u32, `to_string` gives the shortest base-ten
+                        // form.
+                        out.extend_from_slice(u32::from(c).to_string().as_bytes());
+                        out.push(b';');
+                    }
+                }
                 i += c.len_utf8();
             }
         }
     }
 
-    out
+    Ok(out)
 }

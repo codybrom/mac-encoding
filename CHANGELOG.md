@@ -16,6 +16,11 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Not compatible with 0.1:** `DecodeError` and `EncodeError` are
   `#[non_exhaustive]`. A program outside this crate cannot make them with a
   struct expression, and a pattern for them must have `..`.
+- Each table uses `u16` values and not pointers. The 21 tables are
+  approximately 200 KB smaller. The encodings give the same results as
+  before.
+- The encoder finds a mapping with more than one code point with a binary
+  search.
 
 ## [0.1.1] - 2026-08-16
 
