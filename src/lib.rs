@@ -77,7 +77,7 @@
 //! [`Encoding::encode`] gives an error for those 22 control characters, and
 //! [`Encoding::encode_html`] writes a character reference.
 //!
-//! # This crate does not need `std`
+//! # This crate does not use `std`
 //!
 //! The crate is `no_std` and uses `alloc` for [`String`] and [`Vec`]. It has
 //! no features and no dependencies.
@@ -211,10 +211,11 @@ impl Encoding {
     /// assert_eq!(Encoding::from_label("Mac OS Thai"), None);
     /// ```
     pub fn from_label(label: &str) -> Option<Self> {
-        // Infra's ASCII whitespace is tab, newline, form feed, carriage
-        // return, and space. `str::trim` follows Unicode `White_Space`, a
-        // different set that also strips vertical tab and no-break space, so
-        // it is not used here.
+        // The standard removes the ASCII whitespace of the Infra standard:
+        // tab, new line, form feed, carriage return, and space. `str::trim`
+        // uses the Unicode property `White_Space`. That set also has
+        // vertical tab and no-break space. Thus this function does not use
+        // `str::trim`.
         let label = label.trim_matches(|c| matches!(c, '\t' | '\n' | '\x0C' | '\r' | ' '));
         ALL.iter()
             .copied()
@@ -247,8 +248,8 @@ impl Encoding {
 
     /// Encodes `text`. A code point with no byte becomes `&#NNN;`.
     ///
-    /// This is the "html" error mode in the standard. HTML forms need an
-    /// encoder that cannot fail. The standard gives a warning about this
+    /// This is the "html" error mode in the standard. HTML forms must have
+    /// an encoder that cannot fail. The standard gives a warning about this
     /// mode. You cannot see a difference between this result and text that
     /// contains the same characters. Use [`Self::encode`] for all data that
     /// is not form data.

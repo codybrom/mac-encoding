@@ -14,7 +14,7 @@ and encode operations obey the WHATWG
 [Encoding Standard](https://encoding.spec.whatwg.org/).
 
 The crate has no dependencies, no features, and no build script. It is
-`no_std` and uses `alloc`. It needs Rust 1.81 or later.
+`no_std` and uses `alloc`. It must have Rust 1.81 or later.
 
 ```rust
 use mac_encoding::Encoding;
@@ -26,7 +26,7 @@ assert_eq!(Encoding::Roman.encode("CODE").unwrap(), b"CODE");
 assert_eq!(Encoding::from_label("X-Mac-Roman"), Some(Encoding::Roman));
 ```
 
-Mac OS Roman is the encoding that most persons need. The module
+Mac OS Roman is the encoding that most persons use. The module
 [`macroman`](src/macroman.rs) is a short front for it.
 
 ```rust
@@ -37,20 +37,22 @@ assert_eq!(macroman::decode(b"CODE"), "CODE");
 
 ## The source of the tables
 
-**This repository does not contain the mapping files.** Apple's published mapping files are available at <https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/>.
+**This repository does not contain the mapping files.** Apple's published
+mapping files are available at
+<https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/>.
 
 A mapping tells you which byte shows which character. A generator in this
 crate writes the mappings into `src/tables.rs`.
 
-[`SOURCES.lock`](SOURCES.lock) contains the address and known SHA-256 checksum of
-each mapping file as of the last time that the tables were written.
+[`SOURCES.lock`](SOURCES.lock) contains the address and the SHA-256 checksum
+of each mapping file, from the last time that the generator wrote the tables.
 
-You do not need the mapping files to build the crate or to use it. The file
-`src/tables.rs` is in the repository and the crate builds from it when cloned.
+The mapping files are not necessary to build the crate or to use it. The file
+`src/tables.rs` is in the repository, and the crate builds from it.
 
 ### How to refresh the tables
 
-You only need to do these steps if Apple changes a mapping file.
+Do these steps only if Apple changes a mapping file.
 
 1. Download the mapping files into `data/`:
 
@@ -75,7 +77,7 @@ You only need to do these steps if Apple changes a mapping file.
 To check the files in `data/` but not download them, use
 `./scripts/fetch-sources.sh --check`.
 
-A checksum that does not agree implies a source file has changed or moved.
+If a checksum does not agree, a source file changed or moved.
 Examine the change first. Then correct `SOURCES.lock` and do step 2 again.
 
 ## Tests
@@ -89,7 +91,7 @@ compares Mac OS Roman with the index file of the standard. Each of the two
 files has its own parser, and neither parser uses the generator. If the
 generator or one parser has a fault, the two results disagree.
 
-These two files need the directory `data/`. Without it, they write a notice
+These two files read the directory `data/`. Without it, they write a notice
 and stop. To run them, download the mapping files first:
 
 ```sh
@@ -137,16 +139,17 @@ jobs do these operations:
   example, byte `0x02` is U+21E5 LEFTWARDS ARROW TO BAR. Thus `encode` gives
   an error for those 22 control characters.
 
-## Encodings this crate does not yet have
+## Encodings this crate does not have
 
 The crate does not have the four double-byte CJK encodings. They are Japanese,
-Simplified Chinese, Traditional Chinese, and Korean. Together they have about
-38,000 more mappings. They also need a decoder for lead bytes and trail bytes.
+Simplified Chinese, Traditional Chinese, and Korean. Together they have
+approximately 38,000 more mappings. Their decoder must also read lead bytes
+and trail bytes.
 
-The crate also has no Mac OS Ukrainian encoding because Apple/Unicode do not
-supply a true mapping file for it. The file `UKRAINE.TXT` tells us that Mac OS
-9 put the Ukrainian characters into Mac OS Cyrillic. This is the reason that
-`x-mac-cyrillic` in the standard also has the label `x-mac-ukrainian`.
+The crate also has no separate Mac OS Ukrainian encoding. The file
+`UKRAINE.TXT` says that Mac OS 9 put the Ukrainian characters into Mac OS
+Cyrillic. This is the reason that `x-mac-cyrillic` in the standard also has
+the label `x-mac-ukrainian`.
 
 ## License
 

@@ -31,9 +31,9 @@ jobs:
     # also compares this name with the trusted publisher.
     environment: crates-io
     permissions:
-      # The action needs this permission to get the OIDC token.
+      # The action must have this permission to get the OIDC token.
       id-token: write
-      # The last step needs this permission to make the GitHub release.
+      # The last step must have this permission to make the GitHub release.
       contents: write
     steps:
       - uses: actions/checkout@v7

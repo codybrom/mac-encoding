@@ -319,8 +319,8 @@ fn main() {
         let lossy = collisions.values().any(|n| *n > 1);
         writeln!(generated, "    lossy: {lossy},").unwrap();
         // `Encoding::defines_every_byte` reads this value. The generator
-        // knows it already. Thus the crate does not examine 256 entries at
-        // each call.
+        // knows the value when it writes the table. Thus the crate does not
+        // examine 256 entries at each call.
         let complete = dec1.iter().all(|text| !text.is_empty());
         writeln!(generated, "    complete: {complete},").unwrap();
 

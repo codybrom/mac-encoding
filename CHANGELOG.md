@@ -46,7 +46,7 @@ First release.
 ### Notes
 
 - The crate is `no_std` and uses `alloc`. It has no dependencies and no
-  features. It needs Rust 1.81 or later.
+  features. It must have Rust 1.81 or later.
 - The repository does not contain Apple's mapping files. `SOURCES.lock` gives
   the address and the checksum of each file.
 

@@ -11,7 +11,7 @@
 //! `index-macintosh.txt` in the standard, which gives the `macintosh`
 //! encoding. The tests in `tests/whatwg_conformance.rs` compare the two.
 //!
-//! # Two bytes that need an explanation
+//! # Two bytes that have an explanation
 //!
 //! Byte `0xDB` is `€` U+20AC. Before Mac OS 8.5, it was `¤` U+00A4. Apple
 //! Technote TN1140 gives this change. Apple's table and the standard both

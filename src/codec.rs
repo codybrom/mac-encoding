@@ -2,9 +2,9 @@
 //!
 //! These loops obey the single-byte decoder in section 9.1 of the standard
 //! and the single-byte encoder in section 9.2. There are two differences,
-//! because Apple's tables need them. A comment gives each difference at the
-//! correct location. [`crate::Encoding`] tells you which encodings have these
-//! conditions.
+//! because Apple's tables make them necessary. A comment gives each
+//! difference at the correct location. [`crate::Encoding`] tells you which
+//! encodings have these conditions.
 
 use alloc::string::{String, ToString as _};
 use alloc::vec::Vec;
@@ -75,7 +75,7 @@ fn decode_inner(encoding: Encoding, bytes: &[u8], fatal: bool) -> Result<String,
 }
 
 pub(crate) fn decode(encoding: Encoding, bytes: &[u8]) -> String {
-    decode_inner(encoding, bytes, false).expect("the error branch needs fatal")
+    decode_inner(encoding, bytes, false).expect("only the fatal mode gives an error")
 }
 
 pub(crate) fn decode_strict(encoding: Encoding, bytes: &[u8]) -> Result<String, DecodeError> {

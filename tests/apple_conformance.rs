@@ -6,10 +6,11 @@
 //! wrong sequence. If it does, these tests do not agree with it. Two parsers
 //! that agree with each other give more confidence than one.
 //!
-//! The repository does not contain Apple's mapping files. Thus these tests
-//! need `./scripts/fetch-sources.sh` first. Without the directory `data/`,
-//! the tests write a notice and stop. They do not fail. If `data/` has only
-//! some of the files, the test `sources_are_complete_when_present` fails.
+//! The repository does not contain Apple's mapping files. Thus do
+//! `./scripts/fetch-sources.sh` before these tests. Without the directory
+//! `data/`, the tests write a notice and stop. They do not fail. If `data/`
+//! has only some of the files, the test `sources_are_complete_when_present`
+//! fails.
 
 use std::path::PathBuf;
 
@@ -145,7 +146,7 @@ fn sources_are_complete_when_present() {
 
 #[test]
 fn every_encoding_has_a_source_file() {
-    // This test needs only the list, not the mapping files. Thus it always
+    // This test reads only the list, not the mapping files. Thus it always
     // runs.
     assert_eq!(FILES.len(), mac_encoding::ALL.len());
     for encoding in mac_encoding::ALL.iter().copied() {
@@ -213,8 +214,8 @@ fn text_always_round_trips() {
 fn bytes_round_trip_unless_the_table_collides() {
     // A byte is different after the two operations only if another code
     // gives the same text. This test finds those codes in the mapping file.
-    // Thus an encoding cannot get this condition unless `encode_is_lossy`
-    // also changes.
+    // Thus an encoding gets this condition only if `encode_is_lossy` also
+    // changes.
     let Some(files) = sources() else { return };
     for (encoding, name, source) in &files {
         let mappings = parse(source);
