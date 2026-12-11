@@ -8,6 +8,10 @@
 //! 9.2. Thus this crate and a web browser give the same result for each
 //! encoding in the standard.
 //!
+//! The crate has 25 encodings. 21 of them are single-byte encodings. The
+//! other four are the CJK encodings: Japanese, Chinese Simplified, Chinese
+//! Traditional, and Korean. Refer to [the CJK encodings](#the-cjk-encodings).
+//!
 //! ```
 //! use mac_encoding::Encoding;
 //!
@@ -22,7 +26,7 @@
 //! # The encodings in the standard
 //!
 //! The standard gives a name to only two of these encodings. Mac OS Roman is
-//! `macintosh` and Mac OS Cyrillic is `x-mac-cyrillic`. The other 19
+//! `macintosh` and Mac OS Cyrillic is `x-mac-cyrillic`. The other
 //! encodings have no name in the standard. Use [`Encoding::from_id`] for
 //! them and [`Encoding::from_label`] for the other two.
 //!
@@ -34,18 +38,47 @@
 //! # Two conditions that the standard does not include
 //!
 //! Section 9.1 permits a decoder to answer an ASCII byte with the same
-//! value. This is not correct for three of these encodings. Mac OS Symbol has
+//! value. This is not correct for four of these encodings. Mac OS Symbol has
 //! GREEK CAPITAL LETTER ALPHA at byte `0x41`. Mac OS Dingbats and Mac OS
-//! Keyboard also give other characters to many bytes in that range. Thus the
-//! decoder always uses the table. For the other encodings, the table gives
+//! Keyboard also give other characters to many bytes in that range. Mac OS
+//! Japanese has YEN SIGN at byte `0x5C`. Thus the decoder always uses the
+//! table. For the other encodings, the table gives
 //! the same result as the rule in the standard.
 //!
 //! Section 9 also has this rule: one byte gives one code point or none.
 //! Apple's tables do not obey that rule. Mac OS Thai gives a character
 //! and its position as two code points. Mac OS Devanagari, Gujarati, and
-//! Gurmukhi give a two-byte code to some ligatures. The decoder and the
-//! encoder both use the longest match first. Thus these mappings are correct
-//! in the two directions.
+//! Gurmukhi give a two-byte code to some ligatures. Some CJK codes give a
+//! sequence of code points. For example, in Mac OS Korean, the code `0xA541`
+//! is DIGIT ZERO and COMBINING ENCLOSING SQUARE. The decoder and the encoder
+//! both use the longest match first. Thus these mappings are correct in the
+//! two directions.
+//!
+//! # The CJK encodings
+//!
+//! The standard does not have these four encodings. Its `Shift_JIS`, `GBK`,
+//! `Big5`, and `EUC-KR` are different mappings. Apple's encodings extend
+//! those standards, and Apple's mapping files are the source of these
+//! tables.
+//!
+//! Each CJK encoding has one-byte codes and two-byte codes. A two-byte code
+//! starts with a lead byte. A lead byte alone has no meaning. If the byte
+//! after a lead byte does not complete a code, the decoder gives one error.
+//! This is the rule of the `Shift_JIS`, `Big5`, and `EUC-KR` decoders in the
+//! standard. If the next byte is an ASCII byte, the decoder reads it again as
+//! a new code. If not, the next byte is part of the error.
+//!
+//! ```
+//! use mac_encoding::Encoding;
+//!
+//! assert_eq!(Encoding::Japanese.decode(&[0x88, 0xEA]), "\u{4E00}");
+//! // 0x8120 is not a code. The space is read again.
+//! assert_eq!(Encoding::Japanese.decode(&[0x81, 0x20]), "\u{FFFD} ");
+//! ```
+//!
+//! `JAPANESE.TXT` does not list the Shift-JIS user-defined range. But its
+//! notes give a rule for it: the codes `0xF040` to `0xFCFC` map to the
+//! private use characters U+E000 to U+E98B. This crate obeys that rule.
 //!
 //! # Encodings that cannot encode a byte again correctly
 //!
@@ -76,6 +109,13 @@
 //! That font has no byte for the control character itself. Thus
 //! [`Encoding::encode`] gives an error for those 22 control characters, and
 //! [`Encoding::encode_html`] writes a character reference.
+//!
+//! Apple's notes also describe font variants of Mac OS Japanese, for
+//! example the PostScript screen fonts. Apple publishes no mappings for
+//! them. The notes of Arabic, Farsi, Hebrew, and Icelandic also describe
+//! font variants. This crate has no font variants. The other three CJK files
+//! give no rule for a user-defined range. Thus a user-defined code in those
+//! encodings gives an error.
 //!
 //! # This crate does not use `std`
 //!
@@ -121,10 +161,11 @@ pub(crate) const NO_ROW: u8 = 0xFF;
 ///
 /// The generator writes these tables. They are not part of the public API.
 ///
-/// Each mapping uses a `u16` and not a pointer, because a `u16` is smaller.
-/// A code is one byte (`0x00` to `0xFF`), or a lead byte and a trail byte
-/// (`lead << 8 | trail`). No two-byte code starts with `0x00`. Thus the two
-/// forms are different. No mapping file has a code point outside the BMP.
+/// The four CJK tables have approximately 38,000 mappings. Thus each mapping
+/// uses a `u16` and not a pointer. A code is one byte (`0x00` to `0xFF`), or
+/// a lead byte and a trail byte (`lead << 8 | trail`). No two-byte code
+/// starts with `0x00`. Thus the two forms are different. No mapping file has
+/// a code point outside the BMP.
 pub(crate) struct Table {
     id: &'static str,
     apple_name: &'static str,
@@ -148,9 +189,10 @@ pub(crate) struct Table {
 
 /// The two-byte codes of one encoding, as a grid.
 ///
-/// The grid has a row for each byte that starts a two-byte code. Each row
-/// has a column for each trail byte from [`Self::trail_min`]. Each cell holds
-/// a decoder value. Refer to [`UNMAPPED`].
+/// The grid has a row for each lead byte and for each other byte that starts
+/// a two-byte code. Each row has a column for each trail byte from
+/// [`Self::trail_min`]. Each cell holds a decoder value. Refer to
+/// [`UNMAPPED`].
 pub(crate) struct Dec2 {
     /// The row for each byte, or [`NO_ROW`].
     rows: [u8; 256],
@@ -162,6 +204,11 @@ pub(crate) struct Dec2 {
 }
 
 impl Dec2 {
+    /// Tells you if a two-byte code can start with `byte`.
+    pub(crate) fn starts_code(&self, byte: u8) -> bool {
+        self.rows[usize::from(byte)] != NO_ROW
+    }
+
     /// Gives the decoder value for the two-byte code `lead`, `trail`.
     pub(crate) fn get(&self, lead: u8, trail: u8) -> u16 {
         let row = self.rows[usize::from(lead)];
@@ -190,7 +237,7 @@ impl Encoding {
     /// The name in the standard, if the standard has one.
     ///
     /// The result is `Some("macintosh")` for [`Encoding::Roman`] and
-    /// `Some("x-mac-cyrillic")` for [`Encoding::Cyrillic`]. For the other 19
+    /// `Some("x-mac-cyrillic")` for [`Encoding::Cyrillic`]. For all other
     /// encodings the result is `None`.
     pub fn whatwg_name(self) -> Option<&'static str> {
         self.table().whatwg_name
@@ -252,7 +299,7 @@ impl Encoding {
     /// Then it compares the text. A capital letter and a small letter are
     /// equivalent.
     ///
-    /// Only two encodings have labels. For the other 19 encodings the result
+    /// Only two encodings have labels. For all other encodings the result
     /// is `None`. Use [`Self::from_id`] for them.
     ///
     /// ```
@@ -284,7 +331,8 @@ impl Encoding {
 
     /// Decodes `bytes`. The first byte with no mapping gives an error.
     ///
-    /// This is the "fatal" error mode in the standard.
+    /// This is the "fatal" error mode in the standard. If a two-byte code has
+    /// no mapping, the error gives its lead byte.
     pub fn decode_strict(self, bytes: &[u8]) -> Result<String, DecodeError> {
         codec::decode(self, bytes, codec::DecodeMode::Fatal)
     }

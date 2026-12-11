@@ -21,6 +21,8 @@ const FILES: &[(Encoding, &str)] = &[
     (Encoding::Arabic, "ARABIC"),
     (Encoding::Celtic, "CELTIC"),
     (Encoding::CentralEuropean, "CENTEURO"),
+    (Encoding::ChineseSimplified, "CHINSIMP"),
+    (Encoding::ChineseTraditional, "CHINTRAD"),
     (Encoding::Croatian, "CROATIAN"),
     (Encoding::Cyrillic, "CYRILLIC"),
     (Encoding::Devanagari, "DEVANAGA"),
@@ -33,7 +35,9 @@ const FILES: &[(Encoding, &str)] = &[
     (Encoding::Hebrew, "HEBREW"),
     (Encoding::Icelandic, "ICELAND"),
     (Encoding::Inuit, "INUIT"),
+    (Encoding::Japanese, "JAPANESE"),
     (Encoding::Keyboard, "KEYBOARD"),
+    (Encoding::Korean, "KOREAN"),
     (Encoding::Roman, "ROMAN"),
     (Encoding::Romanian, "ROMANIAN"),
     (Encoding::Symbol, "SYMBOL"),
@@ -445,12 +449,15 @@ fn only_the_bidi_tables_are_directional() {
 
 #[test]
 fn ascii_is_not_assumed_to_be_transparent() {
-    // Three encodings give other characters to the printable ASCII bytes. If
+    // Four encodings give other characters to the printable ASCII bytes. If
     // a later change puts the ASCII rule of the standard into the decoder,
     // this test fails.
     assert_eq!(Encoding::Symbol.decode(b"A"), "\u{0391}"); // GREEK CAPITAL ALPHA
     assert_ne!(Encoding::Dingbats.decode(b"a"), "a");
     assert_ne!(Encoding::Keyboard.decode(b"a"), "a");
+    // In Mac OS Japanese, byte 0x5C is YEN SIGN. Byte 0x80 is REVERSE
+    // SOLIDUS.
+    assert_eq!(Encoding::Japanese.decode(b"\\"), "\u{00A5}");
 
     let reassigns =
         |e: Encoding| (0x20..=0x7Eu8).any(|b| e.decode(&[b]) != (b as char).to_string());
@@ -461,15 +468,20 @@ fn ascii_is_not_assumed_to_be_transparent() {
         .collect();
     assert_eq!(
         found,
-        vec![Encoding::Dingbats, Encoding::Keyboard, Encoding::Symbol]
+        vec![
+            Encoding::Dingbats,
+            Encoding::Japanese,
+            Encoding::Keyboard,
+            Encoding::Symbol
+        ]
     );
 }
 
 #[test]
 fn two_byte_codes_win_over_one_byte_codes() {
-    // Only the Indic tables have two-byte codes. In Mac OS Devanagari, the
-    // code 0xE8+0xE9 is VIRAMA with ZWJ. Two one-byte codes give different
-    // text.
+    // In the Indic tables, each byte of a two-byte code also has a one-byte
+    // mapping. In Mac OS Devanagari, the code 0xE8+0xE9 is VIRAMA with ZWJ.
+    // Two one-byte codes give different text.
     assert_eq!(
         Encoding::Devanagari.decode(&[0xE8, 0xE9]),
         "\u{094D}\u{200D}"
@@ -503,13 +515,14 @@ fn scalar_sequences_win_over_single_scalars() {
 #[test]
 fn defines_every_byte_matches_the_tables() {
     // Almost all tables have a mapping for all 256 bytes. The font encodings
-    // do not.
+    // and the CJK encodings do not.
     for encoding in mac_encoding::ALL.iter().copied() {
         let complete = (0..=255u8).all(|b| encoding.decode_strict(&[b]).is_ok());
         assert_eq!(encoding.defines_every_byte(), complete, "{encoding}");
     }
     assert!(Encoding::Roman.defines_every_byte());
     assert!(!Encoding::Symbol.defines_every_byte());
+    assert!(!Encoding::Japanese.defines_every_byte());
 }
 
 #[test]

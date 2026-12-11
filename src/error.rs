@@ -46,29 +46,44 @@ impl core::error::Error for EncodeError {}
 
 /// The encoding has no character for this byte.
 ///
-/// Almost all of Apple's tables have a mapping for all 256 bytes. Thus almost
-/// all encodings do not give this error. [`Encoding::defines_every_byte`]
-/// tells you which encodings have a mapping for all bytes.
+/// Almost all of Apple's single-byte tables have a mapping for all 256
+/// bytes. Thus almost all single-byte encodings do not give this error.
+/// [`Encoding::defines_every_byte`] tells you which encodings have a mapping
+/// for all bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DecodeError {
     /// The encoding with no code point for [`Self::byte`].
     pub encoding: Encoding,
-    /// The first byte with no mapping.
+    /// The first byte with no mapping. If a two-byte code has no mapping,
+    /// this is its lead byte.
     pub byte: u8,
     /// The position of [`Self::byte`] in the bytes.
     pub index: usize,
+    /// The number of bytes in the error: 1 or 2.
+    ///
+    /// The value is 2 only for a lead byte of a CJK encoding with a byte
+    /// after it that is not ASCII. Those two bytes are one code with no
+    /// mapping. Refer to [the CJK encodings](crate#the-cjk-encodings).
+    pub len: usize,
 }
 
 impl fmt::Display for DecodeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "{} has no character for byte {:#04X} at index {}",
-            self.encoding.apple_name(),
-            self.byte,
-            self.index
-        )
+        let name = self.encoding.apple_name();
+        if self.len == 1 {
+            write!(
+                f,
+                "{name} has no character for byte {:#04X} at index {}",
+                self.byte, self.index
+            )
+        } else {
+            write!(
+                f,
+                "{name} has no character for the {} bytes that start with byte {:#04X} at index {}",
+                self.len, self.byte, self.index
+            )
+        }
     }
 }
 

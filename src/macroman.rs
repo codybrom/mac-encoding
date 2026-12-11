@@ -1,7 +1,7 @@
 //! Mac OS Roman, for classic Mac OS resource text.
 //!
 //! This module is a short front for [`Encoding::Roman`]. Persons who work
-//! with resources use this encoding much more than the other 20 encodings.
+//! with resources use this encoding much more than the other encodings.
 //! The module operates on resource type codes and on string resources. For
 //! all other work, use [`Encoding`].
 //!

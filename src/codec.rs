@@ -1,10 +1,14 @@
 //! The decode and encode loops. All encodings use them.
 //!
-//! These loops obey the single-byte decoder in section 9.1 of the standard
-//! and the single-byte encoder in section 9.2. There are two differences,
-//! because Apple's tables make them necessary. A comment gives each
-//! difference at the correct location. [`crate::Encoding`] tells you which
-//! encodings have these conditions.
+//! For a single-byte encoding, these loops obey the single-byte decoder in
+//! section 9.1 of the standard and the single-byte encoder in section 9.2.
+//! There are two differences, because Apple's tables make them necessary.
+//! A comment gives each difference at the correct location.
+//! [`crate::Encoding`] tells you which encodings have these conditions.
+//!
+//! The standard does not have the four CJK encodings. For their lead bytes,
+//! the decoder uses the error rule of the multi-byte decoders in the
+//! standard. Refer to [`step`].
 
 use alloc::string::{String, ToString as _};
 use alloc::vec::Vec;
@@ -28,8 +32,8 @@ fn push_value(out: &mut String, table: &Table, value: u16) {
 enum Step {
     /// A mapping: its decoder value and its number of bytes.
     Text(u16, usize),
-    /// No mapping for the byte.
-    Error,
+    /// No mapping. The value is the number of bytes in the error.
+    Error(usize),
 }
 
 /// Decodes the code that starts with `byte`.
@@ -38,16 +42,23 @@ enum Step {
 ///
 /// This function does not do step 2 of section 9.1. That step says "if byte
 /// is an ASCII byte, then return a code point whose value is byte". Mac OS
-/// Dingbats, Symbol, and Keyboard have other characters in the range
-/// `0x20..=0x7E`. For example, Mac OS Symbol has GREEK CAPITAL LETTER ALPHA
-/// at byte `0x41`. Step 2 gives the wrong character for these three
+/// Dingbats, Symbol, Keyboard, and Japanese have other characters in the
+/// range `0x20..=0x7E`. For example, Mac OS Symbol has GREEK CAPITAL LETTER
+/// ALPHA at byte `0x41`. Step 2 gives the wrong character for these four
 /// encodings. The table gives the same result as step 2 for all the other
 /// encodings.
 ///
 /// The function examines the two-byte codes first. Thus the longest match
 /// wins. If not, the decoder reads a two-byte code as two one-byte codes.
+///
+/// A lead byte of a CJK encoding has no meaning alone. If the byte after it
+/// does not complete a code, the decoder gives one error. This is the rule
+/// of the Shift_JIS, Big5, and EUC-KR decoders in the standard. If the next
+/// byte is an ASCII byte, the decoder reads it again as a new code. If not,
+/// the next byte is part of the error.
 fn step(table: &Table, byte: u8, next: Option<u8>) -> Step {
-    if let (Some(dec2), Some(trail)) = (table.dec2, next) {
+    let dec2 = table.dec2.filter(|dec2| dec2.starts_code(byte));
+    if let (Some(dec2), Some(trail)) = (dec2, next) {
         let value = dec2.get(byte, trail);
         if value != UNMAPPED {
             return Step::Text(value, 2);
@@ -59,8 +70,11 @@ fn step(table: &Table, byte: u8, next: Option<u8>) -> Step {
         return Step::Text(value, 1);
     }
 
-    // Step 4 of section 9.1: the index has no code point for this byte.
-    Step::Error
+    // Step 4 of section 9.1: the index has no code point for this byte. A
+    // byte with no one-byte mapping that starts a two-byte code is a lead
+    // byte.
+    let takes_next = dec2.is_some() && next.is_some_and(|b| !b.is_ascii());
+    Step::Error(if takes_next { 2 } else { 1 })
 }
 
 /// What the decoder does with a code that has no mapping.
@@ -87,16 +101,17 @@ pub(crate) fn decode(
                 push_value(&mut out, table, value);
                 i += len;
             }
-            Step::Error => {
+            Step::Error(len) => {
                 if mode == DecodeMode::Fatal {
                     return Err(DecodeError {
                         encoding,
                         byte,
                         index: i,
+                        len,
                     });
                 }
                 out.push(REPLACEMENT);
-                i += 1;
+                i += len;
             }
         }
     }
@@ -116,7 +131,8 @@ fn encode_prefix(table: &Table, rest: &str) -> Option<(u16, usize)> {
 
     // The list is in text sequence. Thus the texts that start with `first`
     // are adjacent, and the first of them is the first text that is not
-    // less than `first`.
+    // less than `first`. Mac OS Korean has more than 800 such texts. Thus
+    // a binary search is necessary.
     let start = table.seqs.partition_point(|(text, _)| *text < first);
     let longest = table.seqs[start..]
         .iter()

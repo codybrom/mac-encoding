@@ -7,11 +7,12 @@
 
 This crate translates text between classic Mac OS encodings and Unicode.
 
-The crate has 21 single-byte encodings. They include Roman, Central European,
-Cyrillic, Greek, Arabic, Hebrew, and Thai. They also include the Indic
-encodings and the Symbol, Dingbats, and Keyboard font encodings. The decode
-and encode operations obey the WHATWG
-[Encoding Standard](https://encoding.spec.whatwg.org/).
+The crate has 25 encodings. 21 of them are single-byte encodings. They
+include Roman, Central European, Cyrillic, Greek, Arabic, Hebrew, and Thai.
+They also include the Indic encodings and the Symbol, Dingbats, and Keyboard
+font encodings. The other four are the CJK encodings: Japanese, Chinese
+Simplified, Chinese Traditional, and Korean. The decode and encode operations
+obey the WHATWG [Encoding Standard](https://encoding.spec.whatwg.org/).
 
 The crate has no dependencies, no features, and no build script. It is
 `no_std` and uses `alloc`. It must have Rust 1.81 or later.
@@ -83,13 +84,19 @@ Examine the change first. Then correct `SOURCES.lock` and do step 2 again.
 ## Tests
 
 The command `cargo test` runs from a new clone. Most of the tests read only
-`src/tables.rs`, which is in the repository.
+`src/tables.rs`, which is in the repository:
 
-Two test files also read the files in `data/`. `tests/apple_conformance.rs`
-compares each table with its mapping file. `tests/whatwg_conformance.rs`
-compares Mac OS Roman with the index file of the standard. Each of the two
-files has its own parser, and neither parser uses the generator. If the
-generator or one parser has a fault, the two results disagree.
+- `tests/cjk.rs` examines the lead bytes, the errors, and the user-defined
+  range of the CJK encodings.
+
+Two test files also read the files in `data/`:
+
+- `tests/apple_conformance.rs` compares each table with its mapping file.
+- `tests/whatwg_conformance.rs` compares Mac OS Roman with the index file of
+  the standard.
+
+Each of these files has its own parser, and no parser uses the generator. If
+the generator or one parser has a fault, the two results disagree.
 
 These two files read the directory `data/`. Without it, they write a notice
 and stop. To run them, download the mapping files first:
@@ -109,11 +116,12 @@ jobs do these operations:
 
 ## Unusual conditions in the tables
 
-- **Three encodings give other characters to the printable ASCII bytes.**
-  They are Mac OS Symbol, Dingbats, and Keyboard. Mac OS Symbol has GREEK
-  CAPITAL LETTER ALPHA at byte `0x41`. The standard says that an ASCII byte
-  decodes to itself. This rule is not correct for these three encodings. Thus
-  the decoder always uses the table.
+- **Four encodings give other characters to the printable ASCII bytes.**
+  They are Mac OS Symbol, Dingbats, Keyboard, and Japanese. Mac OS Symbol has
+  GREEK CAPITAL LETTER ALPHA at byte `0x41`. Mac OS Japanese has YEN SIGN at
+  byte `0x5C` and REVERSE SOLIDUS at byte `0x80`. The standard says that an
+  ASCII byte decodes to itself. This rule is not correct for these four
+  encodings. Thus the decoder always uses the table.
 
 - **Byte `0xDB` in Mac OS Roman is `€`, not `¤`.** Mac OS 8.5 replaced the
   currency sign with the euro sign. Apple Technote TN1140 gives this change.
@@ -139,17 +147,46 @@ jobs do these operations:
   example, byte `0x02` is U+21E5 LEFTWARDS ARROW TO BAR. Thus `encode` gives
   an error for those 22 control characters.
 
-## Encodings this crate does not have
+## The CJK encodings
 
-The crate does not have the four double-byte CJK encodings. They are Japanese,
-Simplified Chinese, Traditional Chinese, and Korean. Together they have
-approximately 38,000 more mappings. Their decoder must also read lead bytes
-and trail bytes.
+The standard does not have Apple's four CJK encodings. Its `Shift_JIS`, `GBK`,
+`Big5`, and `EUC-KR` are different mappings. Apple's encodings extend those
+standards, and Apple's mapping files are the source of these tables. Together
+the four tables have approximately 38,000 two-byte codes.
 
-The crate also has no separate Mac OS Ukrainian encoding. The file
-`UKRAINE.TXT` says that Mac OS 9 put the Ukrainian characters into Mac OS
-Cyrillic. This is the reason that `x-mac-cyrillic` in the standard also has
-the label `x-mac-ukrainian`.
+- **A lead byte alone is an error.** A two-byte code starts with a lead byte.
+  If the byte after a lead byte does not complete a code, the decoder gives
+  one error. This is the rule of the `Shift_JIS`, `Big5`, and `EUC-KR`
+  decoders in the standard. If the next byte is an ASCII byte, the decoder
+  reads it again. If not, the next byte is part of the error. The lead ranges
+  come from the notes in each mapping file.
+
+- **Some codes give a sequence of code points.** Unicode has no single
+  character for some of Apple's symbols. For example, in Mac OS Korean, the
+  code `0xA541` is DIGIT ZERO and COMBINING ENCLOSING SQUARE. The encoder uses
+  the longest match. Thus that sequence encodes to `0xA541`, and a `0` alone
+  encodes to `0x30`. No sequence contains only ASCII characters.
+
+- **Mac OS Japanese has a user-defined range.** `JAPANESE.TXT` does not list
+  the codes `0xF040` to `0xFCFC`. But its notes give a rule for them: they map
+  to the private use characters U+E000 to U+E98B. The generator adds these
+  codes from that rule.
+
+## What this crate does not have
+
+Apple's notes describe font variants of Mac OS Japanese, for example the
+PostScript screen fonts. Apple publishes no mappings for them. The notes of
+Arabic, Farsi, Hebrew, and Icelandic also describe font variants, for example
+the TrueType fonts. This crate has no font variants.
+
+The notes for Chinese Simplified, Chinese Traditional, and Korean give no
+rule for a user-defined range. Thus a user-defined code in those encodings
+gives an error.
+
+The crate has no separate Mac OS Ukrainian encoding. The file `UKRAINE.TXT`
+says that Mac OS 9 put the Ukrainian characters into Mac OS Cyrillic.
+This is the reason that `x-mac-cyrillic` in the standard also has the label
+`x-mac-ukrainian`.
 
 ## License
 

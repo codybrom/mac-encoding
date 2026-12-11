@@ -6,6 +6,18 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The four CJK encodings from Apple's mapping files: `Encoding::Japanese`,
+  `Encoding::ChineseSimplified`, `Encoding::ChineseTraditional`, and
+  `Encoding::Korean`. Together they have approximately 38,000 two-byte codes.
+- The decoder for lead bytes and trail bytes. If the byte after a lead byte
+  does not complete a code, the decoder gives one error. This is the rule of
+  the multi-byte decoders in the WHATWG Encoding Standard.
+- The Shift-JIS user-defined range of Mac OS Japanese, `0xF040` to `0xFCFC`.
+  It maps to U+E000 to U+E98B, as the notes in `JAPANESE.TXT` say.
+- `DecodeError::len`, the number of bytes in the error: 1 or 2.
+
 ### Changed
 
 - **Not compatible with 0.1:** `Encoding::encode_is_lossy` is now
@@ -16,11 +28,12 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Not compatible with 0.1:** `DecodeError` and `EncodeError` are
   `#[non_exhaustive]`. A program outside this crate cannot make them with a
   struct expression, and a pattern for them must have `..`.
-- Each table uses `u16` values and not pointers. The 21 tables are
-  approximately 200 KB smaller. The encodings give the same results as
-  before.
+- Each table uses `u16` values and not pointers. In the old format, the CJK
+  tables add approximately 2 MB to a program. In the new format, they add
+  approximately 310 KB. The 21 single-byte tables are also approximately
+  200 KB smaller. The single-byte encodings give the same results as before.
 - The encoder finds a mapping with more than one code point with a binary
-  search.
+  search. Mac OS Korean has more than 800 such mappings.
 
 ## [0.1.1] - 2026-08-16
 

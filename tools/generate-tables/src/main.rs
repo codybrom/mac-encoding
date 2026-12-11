@@ -47,8 +47,8 @@
 //!
 //! # The format of the tables
 //!
-//! Each mapping uses a `u16` and not a pointer, because a `u16` is smaller.
-//! Refer to `Table` in `src/lib.rs`:
+//! The four CJK tables have approximately 38,000 mappings. Thus each mapping
+//! uses a `u16` and not a pointer. Refer to `Table` in `src/lib.rs`:
 //!
 //! - A decoder value is a code point in the BMP. A value in the surrogate
 //!   range is not a code point. `0xD800 + n` is entry `n` of the list of
@@ -86,6 +86,20 @@ struct Spec {
     whatwg_name: Option<&'static str>,
     /// The labels in the standard for this encoding.
     labels: &'static [&'static str],
+    /// The ranges of lead bytes, from the notes in the mapping file. Only
+    /// the four CJK encodings have lead bytes.
+    ///
+    /// A lead byte has no meaning alone. It starts a two-byte code. The
+    /// range includes the lead bytes of codes that the file does not give,
+    /// for example a user-defined range. Thus the decoder knows that such a
+    /// code has two bytes, and it gives one error for the two bytes.
+    ///
+    /// The Indic encodings also have two-byte codes. But each byte in those
+    /// codes also has a one-byte mapping. Thus they have no lead bytes.
+    leads: &'static [(u8, u8)],
+    /// True if the encoding maps the Shift-JIS user-defined range. Only Mac
+    /// OS Japanese does this. Refer to [`user_defined`].
+    user_defined: bool,
 }
 
 /// The encodings to write, in Apple's sequence.
@@ -96,10 +110,25 @@ struct Spec {
 /// says that Mac OS 9 put the Ukrainian characters into Mac OS Cyrillic.
 /// The other encodings have no name in the standard. You can find them by
 /// their identifier only.
+///
+/// The lead ranges come from the section "Notes on Mac OS ..." in each CJK
+/// mapping file.
 const ENCODINGS: &[Spec] = &[
     spec("ARABIC", "Arabic", "Mac OS Arabic"),
     spec("CELTIC", "Celtic", "Mac OS Celtic"),
     spec("CENTEURO", "CentralEuropean", "Mac OS Central European"),
+    Spec {
+        leads: &[(0xA1, 0xFC)],
+        ..spec("CHINSIMP", "ChineseSimplified", "Mac OS Chinese Simplified")
+    },
+    Spec {
+        leads: &[(0xA1, 0xFC)],
+        ..spec(
+            "CHINTRAD",
+            "ChineseTraditional",
+            "Mac OS Chinese Traditional",
+        )
+    },
     spec("CROATIAN", "Croatian", "Mac OS Croatian"),
     Spec {
         whatwg_name: Some("x-mac-cyrillic"),
@@ -116,7 +145,16 @@ const ENCODINGS: &[Spec] = &[
     spec("HEBREW", "Hebrew", "Mac OS Hebrew"),
     spec("ICELAND", "Icelandic", "Mac OS Icelandic"),
     spec("INUIT", "Inuit", "Mac OS Inuit"),
+    Spec {
+        leads: &[(0x81, 0x9F), (0xE0, 0xFC)],
+        user_defined: true,
+        ..spec("JAPANESE", "Japanese", "Mac OS Japanese")
+    },
     spec("KEYBOARD", "Keyboard", "Mac OS Keyboard"),
+    Spec {
+        leads: &[(0xA1, 0xFE)],
+        ..spec("KOREAN", "Korean", "Mac OS Korean")
+    },
     Spec {
         whatwg_name: Some("macintosh"),
         labels: &["csmacintosh", "mac", "macintosh", "x-mac-roman"],
@@ -136,7 +174,35 @@ const fn spec(stem: &'static str, variant: &'static str, apple_name: &'static st
         apple_name,
         whatwg_name: None,
         labels: &[],
+        leads: &[],
+        user_defined: false,
     }
+}
+
+/// Gives the mappings for the Shift-JIS user-defined range.
+///
+/// `JAPANESE.TXT` does not list these codes. Its note "Mapping the
+/// user-defined range" gives a rule: the codes `0xF040` to `0xFCFC` map to
+/// the private use characters U+E000 to U+E98B, in sequence. Each lead byte
+/// from `0xF0` to `0xFC` has 188 trail bytes, `0x40` to `0x7E` and `0x80` to
+/// `0xFC`.
+fn user_defined() -> Vec<Mapping> {
+    let trails = (0x40..=0x7Eu8).chain(0x80..=0xFC);
+    let codes = (0xF0..=0xFCu8).flat_map(|lead| trails.clone().map(move |trail| vec![lead, trail]));
+    let out: Vec<Mapping> = codes
+        .zip(0xE000u32..)
+        .map(|(code, value)| Mapping {
+            code,
+            text: char::from_u32(value).unwrap().to_string(),
+            directional: false,
+        })
+        .collect();
+    assert_eq!(
+        out.last().unwrap().text,
+        "\u{E98B}",
+        "the user-defined range must end at U+E98B, as Apple's note says"
+    );
+    out
 }
 
 /// One line after the parser reads it: the bytes and the code points.
@@ -292,8 +358,16 @@ struct Grid {
 }
 
 /// Builds the table of one encoding from its mappings.
-fn build_table(spec: &Spec, mappings: Vec<Mapping>) -> BuiltTable {
-    let Spec { stem, .. } = spec;
+fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
+    let Spec {
+        stem,
+        leads,
+        user_defined: has_user_defined,
+        ..
+    } = spec;
+    if *has_user_defined {
+        mappings.extend(user_defined());
+    }
     let name = (*stem).to_string();
 
     // For the decoder: the text for each one-byte code and for each
@@ -396,8 +470,29 @@ fn build_table(spec: &Spec, mappings: Vec<Mapping>) -> BuiltTable {
         .collect();
 
     // The rows of the two-byte grid. A byte gets a row if a two-byte code
-    // starts with it.
-    let row_bytes: BTreeSet<u8> = dec2.keys().map(|(lead, _)| *lead).collect();
+    // starts with it, or if it is a lead byte.
+    let mut lead_set: BTreeSet<u8> = BTreeSet::new();
+    for (first, last) in *leads {
+        lead_set.extend(*first..=*last);
+    }
+    for byte in &lead_set {
+        assert!(
+            dec1[*byte as usize].is_empty(),
+            "{stem}: lead byte {byte:#04X} also has a one-byte mapping"
+        );
+    }
+    for (lead, _) in dec2.keys() {
+        assert!(
+            lead_set.contains(lead) || !dec1[*lead as usize].is_empty(),
+            "{stem}: byte {lead:#04X} starts a two-byte code. It is not in the lead \
+             ranges and it has no one-byte mapping. Correct the lead ranges."
+        );
+    }
+    let row_bytes: BTreeSet<u8> = lead_set
+        .iter()
+        .copied()
+        .chain(dec2.keys().map(|(lead, _)| *lead))
+        .collect();
     assert!(
         row_bytes.len() < usize::from(NO_ROW),
         "{stem}: too many rows"
