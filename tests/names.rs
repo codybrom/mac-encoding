@@ -87,11 +87,14 @@ fn charset_names_are_the_names_of_corefoundation() {
             Some(Encoding::Japanese)
         );
     }
-    // Each encoding except Mac OS Keyboard has a name.
+    // Each encoding except Mac OS Keyboard and the old variants has a name.
+    // CoreFoundation has no name for a variant. Its `TextEncoding` number
+    // has a variant value above bit 16.
     for encoding in mac_encoding::ALL.iter().copied() {
+        let variant = encoding.text_encoding() > 0xFFFF;
         assert_eq!(
             encoding.charset_name().is_none(),
-            encoding == Encoding::Keyboard,
+            encoding == Encoding::Keyboard || variant,
             "{encoding}"
         );
     }

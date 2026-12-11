@@ -11,6 +11,9 @@
 //! The crate has 25 encodings. 21 of them are single-byte encodings. The
 //! other four are the CJK encodings: Japanese, Chinese Simplified, Chinese
 //! Traditional, and Korean. Refer to [the CJK encodings](#the-cjk-encodings).
+//! The crate also has seven old variants of the single-byte encodings, from
+//! before the euro sign. Refer to [old variants](#old-variants). [`ALL`] has
+//! all 32.
 //!
 //! ```
 //! use mac_encoding::Encoding;
@@ -118,6 +121,37 @@
 //! font variants. This crate has no font variants. The other three CJK files
 //! give no rule for a user-defined range. Thus a user-defined code in those
 //! encodings gives an error.
+//!
+//! # Old variants
+//!
+//! Apple changed some encodings for the euro sign. Before Mac OS 8.5, byte
+//! `0xDB` in Mac OS Roman was `¤` U+00A4 CURRENCY SIGN. Now it is `€`. Text
+//! from System 7 or Mac OS 8 with a `0xDB` byte has a currency sign. The
+//! current encodings decode it as a euro sign. The bytes alone do not tell
+//! you which character the text had. Use the date of the text, or the system
+//! that made it, to select the encoding.
+//!
+//! The crate has the seven old variants that Apple's Text Encoding Converter
+//! has. The notes in each mapping file give the old mappings:
+//!
+//! | Variant | Used before | Old characters |
+//! | --- | --- | --- |
+//! | `RomanCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+//! | `CroatianCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+//! | `IcelandicCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+//! | `RomanianCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+//! | `CyrillicCurrencySign` | Mac OS 9.0 | `0xA2` `¢`, `0xB6` `∂`, `0xFF` `¤` |
+//! | `UkrainianCurrencySign` | Mac OS 9.0 | `0xFF` `¤` |
+//! | `GreekNoEuroSign` | Mac OS 9.2.2 | `0x9C` soft hyphen, `0xFF` none |
+//!
+//! Before Mac OS 9.0, Russian and Bulgarian systems used
+//! `CyrillicCurrencySign`. Ukrainian systems and the Cyrillic Language Kit used
+//! `UkrainianCurrencySign`.
+//!
+//! [`Encoding::from_script`] and [`Encoding::from_language`] give the
+//! current encodings. [`Encoding::for_system`] then gives the variant that a
+//! release used. [`Encoding::from_text_encoding`] knows the numbers of the
+//! variants.
 //!
 //! # Streams
 //!

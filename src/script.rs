@@ -49,6 +49,7 @@ const VER_ROMANIA: i16 = 39;
 const VER_FAROE_ISL: i16 = 47;
 const VER_IRAN: i16 = 48;
 const VER_IRELAND: i16 = 50;
+const VER_UKRAINE: i16 = 62;
 const VER_SLOVENIAN: i16 = 66;
 const VER_CROATIA: i16 = 68;
 const VER_SCOTTISH_GAELIC: i16 = 75;
@@ -59,10 +60,27 @@ const VER_WELSH: i16 = 79;
 const VER_IRISH_GAELIC_SCRIPT: i16 = 81;
 
 /// Other `TextEncoding` numbers for the encodings in this crate.
+///
+/// A `TextEncoding` has the base encoding in bits 0 to 15 and the variant in
+/// bits 16 to 25. The current encodings have the variant 0, the "default
+/// variant". `TextCommon.h` also gives a number to the euro sign variant.
+/// That is the same encoding.
 const OTHER_NUMBERS: &[(u32, Encoding)] = &[
     // kTextEncodingMacUkrainian. `TextCommon.h` says that it "maps to
     // kTextEncodingMacCyrillic variant".
     (0x98, Encoding::Cyrillic),
+    // kMacRomanEuroSignVariant (2).
+    (0x2_0000, Encoding::Roman),
+    // kMacGreekEuroSignVariant (2).
+    (0x2_0006, Encoding::Greek),
+    // kMacCyrillicEuroSignVariant (3).
+    (0x3_0007, Encoding::Cyrillic),
+    // kMacCroatianEuroSignVariant (2).
+    (0x2_0024, Encoding::Croatian),
+    // kMacIcelandicStdEuroSignVariant (4).
+    (0x4_0025, Encoding::Icelandic),
+    // kMacRomanianEuroSignVariant (2).
+    (0x2_0026, Encoding::Romanian),
 ];
 
 /// The first font family ID of the ranges for the scripts other than
@@ -304,6 +322,82 @@ impl Encoding {
         .map(|(_, encoding)| encoding)
     }
 
+    /// Gives the variant of this encoding that a Mac OS release used.
+    ///
+    /// Apple changed seven encodings for the euro sign. Refer to
+    /// [old variants](crate#old-variants). For text from an old release, use
+    /// the encoding that the release used. `version` is the version of the
+    /// release, for example `(7, 5, 3)` for System 7.5.3 or `(8, 1, 0)` for
+    /// Mac OS 8.1. `region` is the system region code. Only Mac OS Cyrillic
+    /// uses it: before Mac OS 9.0, a Ukrainian system (`verUkraine`, 62) used
+    /// [`Encoding::UkrainianCurrencySign`], and the other systems used
+    /// [`Encoding::CyrillicCurrencySign`].
+    ///
+    /// The result is the same if `self` is a variant. Thus
+    /// [`Encoding::RomanCurrencySign`] with Mac OS 9 gives
+    /// [`Encoding::Roman`]. An encoding with no old variant gives itself.
+    ///
+    /// The Cyrillic Language Kit also used `UkrainianCurrencySign`, on a
+    /// system with any region code. The function cannot know about the kit.
+    /// For text from such a system, select the variant yourself.
+    ///
+    /// ```
+    /// # use mac_encoding::Encoding;
+    /// let roman = Encoding::from_script(0, 0).unwrap();
+    /// assert_eq!(roman.for_system((7, 5, 3), 0), Encoding::RomanCurrencySign);
+    /// assert_eq!(roman.for_system((8, 5, 0), 0), Encoding::Roman);
+    ///
+    /// // Mac OS Cyrillic changed in Mac OS 9.0.
+    /// let cyrillic = Encoding::Cyrillic;
+    /// assert_eq!(cyrillic.for_system((8, 6, 0), 49), Encoding::CyrillicCurrencySign);
+    /// assert_eq!(cyrillic.for_system((8, 6, 0), 62), Encoding::UkrainianCurrencySign);
+    /// assert_eq!(cyrillic.for_system((9, 0, 0), 62), Encoding::Cyrillic);
+    /// ```
+    pub fn for_system(self, version: (u8, u8, u8), region: i16) -> Self {
+        // The current encoding, its old variant, and the first release with
+        // the current encoding. The "Used before" column of the table in the
+        // crate documentation gives the releases.
+        let (current, old, first_current) = match self {
+            Encoding::Roman | Encoding::RomanCurrencySign => {
+                (Encoding::Roman, Encoding::RomanCurrencySign, (8, 5, 0))
+            }
+            Encoding::Croatian | Encoding::CroatianCurrencySign => (
+                Encoding::Croatian,
+                Encoding::CroatianCurrencySign,
+                (8, 5, 0),
+            ),
+            Encoding::Icelandic | Encoding::IcelandicCurrencySign => (
+                Encoding::Icelandic,
+                Encoding::IcelandicCurrencySign,
+                (8, 5, 0),
+            ),
+            Encoding::Romanian | Encoding::RomanianCurrencySign => (
+                Encoding::Romanian,
+                Encoding::RomanianCurrencySign,
+                (8, 5, 0),
+            ),
+            Encoding::Cyrillic
+            | Encoding::CyrillicCurrencySign
+            | Encoding::UkrainianCurrencySign => {
+                let old = if region == VER_UKRAINE {
+                    Encoding::UkrainianCurrencySign
+                } else {
+                    Encoding::CyrillicCurrencySign
+                };
+                (Encoding::Cyrillic, old, (9, 0, 0))
+            }
+            Encoding::Greek | Encoding::GreekNoEuroSign => {
+                (Encoding::Greek, Encoding::GreekNoEuroSign, (9, 2, 2))
+            }
+            other => return other,
+        };
+        if version < first_current {
+            old
+        } else {
+            current
+        }
+    }
+
     /// Apple's `TextEncoding` number for this encoding.
     ///
     /// `TextCommon.h` gives these numbers, for example
@@ -315,22 +409,41 @@ impl Encoding {
     ///
     /// For an encoding with a script code, the number is the script code.
     /// The other encodings have numbers from 33, and Farsi and Inuit have
-    /// numbers from 0x80.
+    /// numbers from 0x80. An old variant has its variant value in bits 16 to
+    /// 25. Refer to [`Self::from_text_encoding`].
     pub fn text_encoding(self) -> u32 {
         self.table().text_encoding
     }
 
     /// Finds the encoding with this `TextEncoding` number.
     ///
-    /// The function also accepts `kTextEncodingMacUkrainian` (0x98) and gives
-    /// [`Encoding::Cyrillic`]. `TextCommon.h` says that this number "maps to
-    /// kTextEncodingMacCyrillic variant". This agrees with the label
-    /// `x-mac-ukrainian` in the standard.
+    /// A `TextEncoding` has the variant in bits 16 to 25. Thus an old
+    /// variant has its own number. For example,
+    /// [`Encoding::RomanCurrencySign`] is `0x10000`, the number that
+    /// `CreateTextEncoding(kTextEncodingMacRoman,
+    /// kMacRomanCurrencySignVariant, 0)` gives.
+    ///
+    /// The function also accepts these numbers:
+    ///
+    /// - `kTextEncodingMacUkrainian` (0x98) gives [`Encoding::Cyrillic`].
+    ///   `TextCommon.h` says that this number "maps to
+    ///   kTextEncodingMacCyrillic variant". This agrees with the label
+    ///   `x-mac-ukrainian` in the standard.
+    /// - The numbers of the euro sign variants give the current encodings.
+    ///   For example, `kMacRomanEuroSignVariant` (`0x20000`) gives
+    ///   [`Encoding::Roman`].
+    ///
+    /// The result is `None` for a font variant, for example
+    /// `kMacArabicTrueTypeVariant`. This crate has no font variants.
     ///
     /// ```
     /// # use mac_encoding::Encoding;
     /// assert_eq!(Encoding::from_text_encoding(35), Some(Encoding::Turkish));
     /// assert_eq!(Encoding::from_text_encoding(0x98), Some(Encoding::Cyrillic));
+    /// assert_eq!(
+    ///     Encoding::from_text_encoding(0x1_0000),
+    ///     Some(Encoding::RomanCurrencySign)
+    /// );
     /// ```
     pub fn from_text_encoding(value: u32) -> Option<Self> {
         ALL.iter()

@@ -59,6 +59,14 @@
 //!
 //! No mapping file has a code point outside the BMP. This tool stops if a
 //! file has one.
+//!
+//! # Variants from before Mac OS 8.5 and Mac OS 9
+//!
+//! Apple changed some encodings for the euro sign. The notes in the mapping
+//! files give the old mappings, and `TextCommon.h` gives a `TextEncoding`
+//! number to each old variant. Apple publishes no mapping file for them.
+//! Thus each variant in [`ENCODINGS`] is the current mapping file with the
+//! changes that its notes give. Refer to `Spec::changes`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -112,6 +120,9 @@ struct Spec {
     /// the same numbers for `CFStringEncoding`. For a script encoding, the
     /// number is the script code. The other encodings have numbers from 33.
     text_encoding: u32,
+    /// Changes to the mapping file, for an old variant. Each item is a byte
+    /// and its old character, or `None` if the byte had no character.
+    changes: &'static [(u8, Option<char>)],
 }
 
 /// The encodings to write, in Apple's sequence.
@@ -168,6 +179,18 @@ const ENCODINGS: &[Spec] = &[
         Some("x-mac-croatian"),
         36,
     ),
+    // CROATIAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    // kMacCroatianCurrencySignVariant (1).
+    Spec {
+        changes: &[(0xDB, Some('\u{A4}'))],
+        ..spec(
+            "CROATIAN",
+            "CroatianCurrencySign",
+            "Mac OS Croatian, currency sign variant",
+            None,
+            0x1_0024,
+        )
+    },
     Spec {
         whatwg_name: Some("x-mac-cyrillic"),
         labels: &["x-mac-cyrillic", "x-mac-ukrainian"],
@@ -177,6 +200,35 @@ const ENCODINGS: &[Spec] = &[
             "Mac OS Cyrillic",
             Some("x-mac-cyrillic"),
             7,
+        )
+    },
+    // CYRILLIC.TXT: "The Cyrillic currency sign variant (used for localized
+    // Russian and Bulgarian systems)". kMacCyrillicCurrSignStdVariant (1).
+    Spec {
+        changes: &[
+            (0xA2, Some('\u{A2}')),
+            (0xB6, Some('\u{2202}')),
+            (0xFF, Some('\u{A4}')),
+        ],
+        ..spec(
+            "CYRILLIC",
+            "CyrillicCurrencySign",
+            "Mac OS Cyrillic, currency sign variant",
+            None,
+            0x1_0007,
+        )
+    },
+    // CYRILLIC.TXT: "The Ukrainian currency sign variant (used for localized
+    // Ukrainian systems and the pre-9.0 Cyrillic Language Kit)".
+    // kMacCyrillicCurrSignUkrVariant (2).
+    Spec {
+        changes: &[(0xFF, Some('\u{A4}'))],
+        ..spec(
+            "CYRILLIC",
+            "UkrainianCurrencySign",
+            "Mac OS Cyrillic, Ukrainian currency sign variant",
+            None,
+            0x2_0007,
         )
     },
     spec(
@@ -202,6 +254,19 @@ const ENCODINGS: &[Spec] = &[
         40,
     ),
     spec("GREEK", "Greek", "Mac OS Greek", Some("x-mac-greek"), 6),
+    // GREEK.TXT: "Before Mac OS 9.2.2, code point 0x9C was SOFT HYPHEN
+    // (U+00AD), and code point 0xFF was undefined."
+    // kMacGreekNoEuroSignVariant (1).
+    Spec {
+        changes: &[(0x9C, Some('\u{AD}')), (0xFF, None)],
+        ..spec(
+            "GREEK",
+            "GreekNoEuroSign",
+            "Mac OS Greek, no euro sign variant",
+            None,
+            0x1_0006,
+        )
+    },
     spec(
         "GUJARATI",
         "Gujarati",
@@ -224,6 +289,19 @@ const ENCODINGS: &[Spec] = &[
         Some("x-mac-icelandic"),
         37,
     ),
+    // ICELAND.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    // kMacIcelandicStdCurrSignVariant (2). Variant 3 is for TrueType fonts.
+    // It is a font variant, and this crate has no font variants.
+    Spec {
+        changes: &[(0xDB, Some('\u{A4}'))],
+        ..spec(
+            "ICELAND",
+            "IcelandicCurrencySign",
+            "Mac OS Icelandic, currency sign variant",
+            None,
+            0x2_0025,
+        )
+    },
     spec("INUIT", "Inuit", "Mac OS Inuit", Some("x-mac-inuit"), 0xEC),
     Spec {
         leads: &[(0x81, 0x9F), (0xE0, 0xFC)],
@@ -246,6 +324,18 @@ const ENCODINGS: &[Spec] = &[
         labels: &["csmacintosh", "mac", "macintosh", "x-mac-roman"],
         ..spec("ROMAN", "Roman", "Mac OS Roman", Some("macintosh"), 0)
     },
+    // ROMAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    // kMacRomanCurrencySignVariant (1).
+    Spec {
+        changes: &[(0xDB, Some('\u{A4}'))],
+        ..spec(
+            "ROMAN",
+            "RomanCurrencySign",
+            "Mac OS Roman, currency sign variant",
+            None,
+            0x1_0000,
+        )
+    },
     spec(
         "ROMANIAN",
         "Romanian",
@@ -253,6 +343,18 @@ const ENCODINGS: &[Spec] = &[
         Some("x-mac-romanian"),
         38,
     ),
+    // ROMANIAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    // kMacRomanianCurrencySignVariant (1).
+    Spec {
+        changes: &[(0xDB, Some('\u{A4}'))],
+        ..spec(
+            "ROMANIAN",
+            "RomanianCurrencySign",
+            "Mac OS Romanian, currency sign variant",
+            None,
+            0x1_0026,
+        )
+    },
     spec(
         "SYMBOL",
         "Symbol",
@@ -288,6 +390,7 @@ const fn spec(
         labels: &[],
         leads: &[],
         user_defined: false,
+        changes: &[],
     }
 }
 
@@ -477,8 +580,10 @@ struct Grid {
 fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
     let Spec {
         stem,
+        variant,
         leads,
         user_defined: has_user_defined,
+        changes,
         ..
     } = spec;
     // The CJK tables are large. The feature `cjk` controls them. Thus a
@@ -491,7 +596,14 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
     if *has_user_defined {
         mappings.extend(user_defined());
     }
-    let name = (*stem).to_string();
+    apply_changes(&mut mappings, variant, changes);
+    // A variant uses the file of its encoding. Thus its static must have a
+    // different name.
+    let name = if changes.is_empty() {
+        (*stem).to_string()
+    } else {
+        variant_id(variant).to_uppercase().replace('-', "_")
+    };
 
     // For the decoder: the text for each one-byte code and for each
     // two-byte code. An empty text shows a code with no mapping. A mapping
@@ -853,4 +965,27 @@ fn variant_id(variant: &str) -> String {
         id.extend(c.to_lowercase());
     }
     id
+}
+
+/// Makes the changes of an old variant. Refer to `Spec::changes`.
+///
+/// Each change replaces a mapping in its position. Thus the sequence of the
+/// mappings, and the rule "the lowest byte wins", do not change.
+fn apply_changes(mappings: &mut Vec<Mapping>, variant: &str, changes: &[(u8, Option<char>)]) {
+    for (byte, old) in changes {
+        let i = mappings
+            .iter()
+            .position(|m| m.code == [*byte])
+            .unwrap_or_else(|| panic!("{variant}: byte {byte:#04X} has no mapping to change"));
+        match old {
+            Some(c) => {
+                assert_ne!(mappings[i].text, c.to_string(), "{variant}: no change");
+                mappings[i].text = c.to_string();
+                mappings[i].directional = false;
+            }
+            None => {
+                mappings.remove(i);
+            }
+        }
+    }
 }

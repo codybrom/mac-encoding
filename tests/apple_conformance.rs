@@ -11,6 +11,11 @@
 //! `data/`, the tests write a notice and stop. They do not fail. If `data/`
 //! has only some of the files, the test `sources_are_complete_when_present`
 //! fails.
+//!
+//! Apple publishes no file for the old variants, for example Mac OS Roman
+//! before Mac OS 8.5. The notes in the file of each encoding give the old
+//! mappings. [`VARIANTS`] copies those notes. The tests change the lines of
+//! the file and then compare the variant with the result.
 
 use std::path::PathBuf;
 
@@ -49,6 +54,81 @@ const FILES: &[(Encoding, &str)] = &[
     (Encoding::Turkish, "TURKISH"),
 ];
 
+/// A byte and its old code point, or `None` for a byte with no character.
+type Change = (u8, Option<u32>);
+
+/// Each old variant, the file of its encoding, and the changes that the notes
+/// in that file give.
+const VARIANTS: &[(Encoding, &str, &[Change])] = &[
+    // CROATIAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (
+        Encoding::CroatianCurrencySign,
+        "CROATIAN",
+        &[(0xDB, Some(0xA4))],
+    ),
+    // CYRILLIC.TXT: "1. The Cyrillic currency sign variant ... 0xA2 U+00A2
+    // CENT SIGN, 0xB6 U+2202 PARTIAL DIFFERENTIAL, 0xFF U+00A4 CURRENCY
+    // SIGN".
+    (
+        Encoding::CyrillicCurrencySign,
+        "CYRILLIC",
+        &[(0xA2, Some(0xA2)), (0xB6, Some(0x2202)), (0xFF, Some(0xA4))],
+    ),
+    // CYRILLIC.TXT: "2. The Ukrainian currency sign variant ... 0xFF U+00A4
+    // CURRENCY SIGN".
+    (
+        Encoding::UkrainianCurrencySign,
+        "CYRILLIC",
+        &[(0xFF, Some(0xA4))],
+    ),
+    // GREEK.TXT: "Before Mac OS 9.2.2, code point 0x9C was SOFT HYPHEN
+    // (U+00AD), and code point 0xFF was undefined."
+    (
+        Encoding::GreekNoEuroSign,
+        "GREEK",
+        &[(0x9C, Some(0xAD)), (0xFF, None)],
+    ),
+    // ICELAND.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (
+        Encoding::IcelandicCurrencySign,
+        "ICELAND",
+        &[(0xDB, Some(0xA4))],
+    ),
+    // ROMAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (Encoding::RomanCurrencySign, "ROMAN", &[(0xDB, Some(0xA4))]),
+    // ROMANIAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (
+        Encoding::RomanianCurrencySign,
+        "ROMANIAN",
+        &[(0xDB, Some(0xA4))],
+    ),
+];
+
+/// Changes the lines of a mapping file for an old variant. Each change
+/// replaces the line of its byte, or removes the line.
+fn apply(source: &str, changes: &[Change]) -> String {
+    let mut out = String::new();
+    let mut done = 0;
+    for line in source.lines() {
+        let change = changes
+            .iter()
+            .find(|(byte, _)| line.starts_with(&format!("0x{byte:02X}\t")));
+        match change {
+            Some((byte, Some(value))) => {
+                out.push_str(&format!("0x{byte:02X}\t0x{value:04X}\n"));
+                done += 1;
+            }
+            Some((_, None)) => done += 1,
+            None => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    assert_eq!(done, changes.len(), "a change has no line in the file");
+    out
+}
+
 fn data_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/apple")
 }
@@ -68,22 +148,23 @@ fn sources() -> Option<Vec<(Encoding, &'static str, String)>> {
         return None;
     }
 
-    Some(
-        FILES
-            .iter()
-            .map(|(encoding, stem)| {
-                let path = data_dir().join(format!("{stem}.TXT"));
-                let source = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-                    panic!(
-                        "the directory data/ exists, but this program cannot read {}: {e}\n\
-                         Do ./scripts/fetch-sources.sh again.",
-                        path.display()
-                    )
-                });
-                (*encoding, *stem, source)
-            })
-            .collect(),
-    )
+    let read = |stem: &str| {
+        let path = data_dir().join(format!("{stem}.TXT"));
+        std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!(
+                "the directory data/ exists, but this program cannot read {}: {e}\n\
+                 Do ./scripts/fetch-sources.sh again.",
+                path.display()
+            )
+        })
+    };
+    let files = FILES
+        .iter()
+        .map(|(encoding, stem)| (*encoding, *stem, read(stem)));
+    let variants = VARIANTS
+        .iter()
+        .map(|(encoding, stem, changes)| (*encoding, *stem, apply(&read(stem), changes)));
+    Some(files.chain(variants).collect())
 }
 
 struct Mapping {
@@ -156,12 +237,34 @@ fn sources_are_complete_when_present() {
 fn every_encoding_has_a_source_file() {
     // This test reads only the list, not the mapping files. Thus it always
     // runs.
-    assert_eq!(FILES.len(), mac_encoding::ALL.len());
+    assert_eq!(FILES.len() + VARIANTS.len(), mac_encoding::ALL.len());
     for encoding in mac_encoding::ALL.iter().copied() {
         assert!(
-            FILES.iter().any(|(e, _)| *e == encoding),
+            FILES.iter().any(|(e, _)| *e == encoding)
+                || VARIANTS.iter().any(|(e, _, _)| *e == encoding),
             "{encoding} has no source file"
         );
+    }
+}
+
+#[test]
+fn each_variant_differs_only_at_its_changes() {
+    // This test reads only the tables. Thus it always runs.
+    for (variant, stem, changes) in VARIANTS {
+        let (base, _) = FILES.iter().find(|(_, s)| s == stem).unwrap();
+        for byte in 0..=255u8 {
+            let change = changes.iter().find(|(b, _)| *b == byte);
+            let expected = match change {
+                Some((_, Some(value))) => Ok(char::from_u32(*value).unwrap().to_string()),
+                Some((_, None)) => Err(()),
+                None => base.decode_strict(&[byte]).map_err(|_| ()),
+            };
+            assert_eq!(
+                variant.decode_strict(&[byte]).map_err(|_| ()),
+                expected,
+                "{variant}: byte {byte:#04X}"
+            );
+        }
     }
 }
 

@@ -33,6 +33,16 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   .Keyboard.
 - `Encoding::text_encoding` and `Encoding::from_text_encoding`, for Apple's
   `TextEncoding` numbers. CoreFoundation uses the same numbers.
+- Seven old variants from before the euro sign: `RomanCurrencySign`,
+  `CroatianCurrencySign`, `IcelandicCurrencySign`, `RomanianCurrencySign`,
+  `CyrillicCurrencySign`, `UkrainianCurrencySign`, and `GreekNoEuroSign`.
+  The notes in Apple's mapping files give their mappings. They are the
+  variants that Apple's Text Encoding Converter has, and
+  `Encoding::text_encoding` gives the converter's numbers for them.
+- `Encoding::for_system`, which gives the variant of an encoding that a Mac
+  OS release used, from the version of the release and the system region
+  code. For example, Mac OS Roman on System 7.5.3 gives
+  `RomanCurrencySign`.
 - `Encoding::from_language`, which finds the encoding for a language code,
   from the comments in `Script.h`.
 - `script_of_font`, which gives the script code of a font family ID, from

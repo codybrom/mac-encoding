@@ -17,7 +17,8 @@
 //! Technote TN1140 gives this change. Apple's table and the standard both
 //! have the new value. Thus this crate has it also. Text from before Mac OS
 //! 8.5 with a currency sign decodes to a euro sign. The bytes alone do not
-//! show you which of the two characters the text had.
+//! show you which of the two characters the text had. For text from before
+//! Mac OS 8.5, use [`Encoding::RomanCurrencySign`].
 //!
 //! Byte `0xF0` is the Apple logo. Unicode has no character for it. The
 //! mapping uses U+F8FF, which is a private use character. Thus it has a

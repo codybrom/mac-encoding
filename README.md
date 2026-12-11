@@ -11,8 +11,9 @@ The crate has 25 encodings. 21 of them are single-byte encodings. They
 include Roman, Central European, Cyrillic, Greek, Arabic, Hebrew, and Thai.
 They also include the Indic encodings and the Symbol, Dingbats, and Keyboard
 font encodings. The other four are the CJK encodings: Japanese, Chinese
-Simplified, Chinese Traditional, and Korean. The decode and encode operations
-obey the WHATWG [Encoding Standard](https://encoding.spec.whatwg.org/).
+Simplified, Chinese Traditional, and Korean. The crate also has seven old
+variants from before the euro sign. The decode and encode operations obey the
+WHATWG [Encoding Standard](https://encoding.spec.whatwg.org/).
 
 The crate has no dependencies and no build script. It is `no_std` and uses
 `alloc`. It must have Rust 1.81 or later.
@@ -111,6 +112,54 @@ assert_eq!(Encoding::from_language(15), Some(Encoding::Icelandic));
 // Font family ID 17920 is in the range of smArabic (4).
 assert_eq!(mac_encoding::script_of_font(17920), Some(4));
 ```
+
+## Old variants
+
+Apple changed some encodings for the euro sign. Before Mac OS 8.5, byte
+`0xDB` in Mac OS Roman was `¤` U+00A4 CURRENCY SIGN. Now it is `€`. Text from
+System 7 or Mac OS 8 with a `0xDB` byte has a currency sign. The current
+encodings decode it as a euro sign. The bytes alone do not tell you which
+character the text had. Use the date of the text, or the system that made
+it, to select the encoding.
+
+The crate has the seven old variants that Apple's Text Encoding Converter
+has. The notes in each mapping file give the old mappings:
+
+| Variant | Used before | Old characters |
+| --- | --- | --- |
+| `RomanCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+| `CroatianCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+| `IcelandicCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+| `RomanianCurrencySign` | Mac OS 8.5 | `0xDB` `¤` |
+| `CyrillicCurrencySign` | Mac OS 9.0 | `0xA2` `¢`, `0xB6` `∂`, `0xFF` `¤` |
+| `UkrainianCurrencySign` | Mac OS 9.0 | `0xFF` `¤` |
+| `GreekNoEuroSign` | Mac OS 9.2.2 | `0x9C` soft hyphen, `0xFF` none |
+
+Before Mac OS 9.0, Russian and Bulgarian systems used
+`CyrillicCurrencySign`. Ukrainian systems and the Cyrillic Language Kit used
+`UkrainianCurrencySign`.
+
+`Encoding::for_system` gives the variant that a release used, from the
+version of the release and the system region code:
+
+```rust
+use mac_encoding::Encoding;
+
+assert_eq!(Encoding::Roman.decode(&[0xDB]), "€");
+assert_eq!(Encoding::RomanCurrencySign.decode(&[0xDB]), "¤");
+
+// System 7.5.3, United States (region code 0).
+let old = Encoding::Roman.for_system((7, 5, 3), 0);
+assert_eq!(old, Encoding::RomanCurrencySign);
+// Mac OS 8.6, Ukraine (region code 62).
+let old = Encoding::Cyrillic.for_system((8, 6, 0), 62);
+assert_eq!(old, Encoding::UkrainianCurrencySign);
+```
+
+Apple's Text Encoding Converter decodes each byte of each variant to the same
+character as this crate. The one difference is byte `0xFF` of
+`GreekNoEuroSign`. Apple's note says that it had no character. The converter
+gives it a private use character.
 
 ## The source of the tables
 
@@ -281,6 +330,10 @@ PostScript screen fonts. Apple publishes no mappings for them. The notes of
 Arabic, Farsi, Hebrew, and Icelandic also describe font variants, for example
 the TrueType fonts. This crate has no font variants.
 
+The notes of Mac OS Celtic, Gaelic, and Symbol also give changes for Mac OS
+8.5. Apple's Text Encoding Converter has no variant numbers for them. Thus
+this crate has no old variants for them.
+
 The notes for Chinese Simplified, Chinese Traditional, and Korean give no
 rule for a user-defined range. Thus a user-defined code in those encodings
 gives an error.
@@ -288,7 +341,8 @@ gives an error.
 The crate has no separate Mac OS Ukrainian encoding. The file `UKRAINE.TXT`
 says that Mac OS 9 put the Ukrainian characters into Mac OS Cyrillic.
 This is the reason that `x-mac-cyrillic` in the standard also has the label
-`x-mac-ukrainian`.
+`x-mac-ukrainian`. For Ukrainian text from before Mac OS 9.0, use
+`UkrainianCurrencySign`.
 
 ## License
 
