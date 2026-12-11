@@ -1,0 +1,197 @@
+//! Tests for the script codes, the region codes, the font names, and the
+//! `TextEncoding` numbers.
+//!
+//! The expected values are from Apple's files: section 9 of `ReadMe.txt`
+//! with the mapping files, `Script.h`, and `TextCommon.h`. These tests do
+//! not use the functions of the crate to make the expected values.
+
+use mac_encoding::Encoding;
+
+/// Each encoding and its number in `TextCommon.h`.
+const TEXT_ENCODINGS: &[(Encoding, u32)] = &[
+    (Encoding::Roman, 0),
+    #[cfg(feature = "cjk")]
+    (Encoding::Japanese, 1),
+    #[cfg(feature = "cjk")]
+    (Encoding::ChineseTraditional, 2),
+    #[cfg(feature = "cjk")]
+    (Encoding::Korean, 3),
+    (Encoding::Arabic, 4),
+    (Encoding::Hebrew, 5),
+    (Encoding::Greek, 6),
+    (Encoding::Cyrillic, 7),
+    (Encoding::Devanagari, 9),
+    (Encoding::Gurmukhi, 10),
+    (Encoding::Gujarati, 11),
+    (Encoding::Thai, 21),
+    #[cfg(feature = "cjk")]
+    (Encoding::ChineseSimplified, 25),
+    (Encoding::CentralEuropean, 29),
+    (Encoding::Symbol, 33),
+    (Encoding::Dingbats, 34),
+    (Encoding::Turkish, 35),
+    (Encoding::Croatian, 36),
+    (Encoding::Icelandic, 37),
+    (Encoding::Romanian, 38),
+    (Encoding::Celtic, 39),
+    (Encoding::Gaelic, 40),
+    (Encoding::Keyboard, 41),
+    (Encoding::Farsi, 0x8C),
+    (Encoding::Inuit, 0xEC),
+];
+
+#[test]
+fn each_encoding_has_the_number_in_text_common() {
+    assert_eq!(TEXT_ENCODINGS.len(), mac_encoding::ALL.len());
+    for &(encoding, value) in TEXT_ENCODINGS {
+        assert_eq!(encoding.text_encoding(), value, "{encoding}");
+        assert_eq!(Encoding::from_text_encoding(value), Some(encoding));
+    }
+}
+
+#[test]
+fn ukrainian_is_cyrillic() {
+    assert_eq!(Encoding::from_text_encoding(0x98), Some(Encoding::Cyrillic));
+}
+
+#[test]
+fn numbers_with_no_encoding_give_none() {
+    // kTextEncodingMacRSymbol, smUninterp, kTextEncodingMacTibetan,
+    // kTextEncodingMacVT100, kTextEncodingMacHFS, and Unicode.
+    for value in [8, 26, 32, 0xFC, 0xFF, 0x100] {
+        assert_eq!(Encoding::from_text_encoding(value), None, "{value}");
+    }
+}
+
+#[test]
+fn without_a_special_region_the_script_code_selects_the_encoding() {
+    // Region 0 is verUS. A script encoding has the script code as its
+    // `TextEncoding` number.
+    for &(encoding, value) in TEXT_ENCODINGS {
+        if value < 32 {
+            let script = i16::try_from(value).unwrap();
+            assert_eq!(Encoding::from_script(script, 0), Some(encoding), "{script}");
+        }
+    }
+}
+
+#[test]
+fn script_codes_with_no_encoding_give_none() {
+    // smRSymbol (8), smOriya (12) to smGeorgian (23) other than smThai,
+    // smArmenian, smTibetan, smMongolian, smEthiopic without verNunavut,
+    // smVietnamese, smExtArabic, smUninterp, and values out of range.
+    let none = [
+        8,
+        12,
+        13,
+        20,
+        22,
+        24,
+        26,
+        27,
+        28,
+        30,
+        31,
+        32,
+        -1,
+        64,
+        i16::MAX,
+    ];
+    for script in none {
+        assert_eq!(Encoding::from_script(script, 0), None, "{script}");
+    }
+}
+
+#[test]
+fn the_region_selects_a_roman_variant() {
+    // Section 9a of ReadMe.txt.
+    let cases = [
+        (24, Encoding::Turkish),   // verTurkey
+        (68, Encoding::Croatian),  // verCroatia
+        (66, Encoding::Croatian),  // verSlovenian
+        (25, Encoding::Croatian),  // verYugoCroatian
+        (21, Encoding::Icelandic), // verIceland
+        (47, Encoding::Icelandic), // verFaroeIsl
+        (39, Encoding::Romanian),  // verRomania
+        (50, Encoding::Celtic),    // verIreland
+        (75, Encoding::Celtic),    // verScottishGaelic
+        (76, Encoding::Celtic),    // verManxGaelic
+        (77, Encoding::Celtic),    // verBreton
+        (79, Encoding::Celtic),    // verWelsh
+        (81, Encoding::Gaelic),    // verIrishGaelicScript
+        (20, Encoding::Greek),     // verGreece
+        (0, Encoding::Roman),      // verUS
+        (1, Encoding::Roman),      // verFrance
+        (108, Encoding::Roman),    // verIrelandEnglish
+    ];
+    for (region, encoding) in cases {
+        assert_eq!(Encoding::from_script(0, region), Some(encoding), "{region}");
+    }
+}
+
+#[test]
+fn the_region_selects_farsi_and_inuit() {
+    // Sections 9e and 9o of ReadMe.txt.
+    assert_eq!(Encoding::from_script(4, 48), Some(Encoding::Farsi));
+    assert_eq!(Encoding::from_script(4, 0), Some(Encoding::Arabic));
+    assert_eq!(Encoding::from_script(28, 78), Some(Encoding::Inuit));
+    assert_eq!(Encoding::from_script(28, 0), None);
+}
+
+#[test]
+fn the_region_has_no_effect_on_other_scripts() {
+    // verTurkey with smCyrillic is not Turkish, and verIran with smHebrew is
+    // not Farsi.
+    assert_eq!(Encoding::from_script(7, 24), Some(Encoding::Cyrillic));
+    assert_eq!(Encoding::from_script(5, 48), Some(Encoding::Hebrew));
+    assert_eq!(
+        Encoding::from_script(29, 68),
+        Some(Encoding::CentralEuropean)
+    );
+}
+
+#[test]
+fn three_fonts_have_their_own_encoding() {
+    assert_eq!(Encoding::from_font_name("Symbol"), Some(Encoding::Symbol));
+    assert_eq!(Encoding::from_font_name("symbol"), Some(Encoding::Symbol));
+    assert_eq!(
+        Encoding::from_font_name("Zapf Dingbats"),
+        Some(Encoding::Dingbats)
+    );
+    assert_eq!(
+        Encoding::from_font_name(".Keyboard"),
+        Some(Encoding::Keyboard)
+    );
+    assert_eq!(Encoding::from_font_name("Geneva"), None);
+    assert_eq!(Encoding::from_font_name("Keyboard"), None);
+    assert_eq!(Encoding::from_font_name("Symbol "), None);
+}
+
+#[test]
+fn font_ids_are_in_the_ranges_of_te_02() {
+    use mac_encoding::script_of_font;
+    // The table in Apple Technical Note TE 02.
+    let cases = [
+        (0, None),
+        (1, None),
+        (2, Some(0)),
+        (3, Some(0)), // Geneva
+        (16382, Some(0)),
+        (16383, Some(0)), // Chicago on a system that is not Roman
+        (16384, Some(1)), // Japanese: 16384 - 16895
+        (16895, Some(1)),
+        (16896, Some(2)),  // Chinese: 16896 - 17407
+        (17920, Some(4)),  // Arabic: 17920 - 18431
+        (19456, Some(7)),  // Russian: 19456 - 19967
+        (26624, Some(21)), // Thai: 26624 - 27135
+        (30720, Some(29)), // Non-Cyrillic Slavic: 30720 - 31231
+        (32255, Some(31)), // Sindhi: 31744 - 32255
+        (32256, Some(32)), // Uninterpreted symbols: 32256 - 32767
+        (32767, Some(32)),
+        (-1, None),
+        (i16::MIN, None),
+    ];
+    for (font, script) in cases {
+        assert_eq!(script_of_font(font), script, "{font}");
+    }
+}

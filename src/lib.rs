@@ -153,6 +153,26 @@
 //! [`Encoding::from_name`] also knows those names. Refer to
 //! [`Encoding::charset_name`].
 //!
+//! # Script codes, region codes, and font names
+//!
+//! Classic Mac OS does not keep an encoding name with text. It keeps a
+//! script code, for example in the Finder information of a file or in a font
+//! family ID. [`Encoding::from_script`] finds the encoding from a script code
+//! and a system region code, with the rules in Apple's notes. For example,
+//! the script code `smRoman` with the region code `verTurkey` is Mac OS
+//! Turkish. [`script_of_font`] gives the script code of a font family ID.
+//! [`Encoding::from_font_name`] finds the encoding of the fonts Symbol, Zapf
+//! Dingbats, and .Keyboard. [`Encoding::text_encoding`] gives Apple's
+//! `TextEncoding` number, which CoreFoundation also uses.
+//!
+//! ```
+//! use mac_encoding::Encoding;
+//!
+//! // smRoman (0) with verTurkey (24).
+//! assert_eq!(Encoding::from_script(0, 24), Some(Encoding::Turkish));
+//! assert_eq!(Encoding::Turkish.text_encoding(), 35);
+//! ```
+//!
 //! # This crate does not use `std`
 //!
 //! The crate is `no_std` and uses `alloc` for [`String`] and [`Vec`]. It has
@@ -176,10 +196,12 @@ extern crate std;
 mod codec;
 mod error;
 pub mod macroman;
+mod script;
 mod stream;
 mod tables;
 
 pub use error::{DecodeError, EncodeError};
+pub use script::script_of_font;
 pub use stream::{Decoder, Encoder};
 pub use tables::{Encoding, ALL};
 
@@ -219,6 +241,8 @@ pub(crate) struct Table {
     labels: &'static [&'static str],
     /// The charset name that Apple's CoreFoundation gives.
     charset: Option<&'static str>,
+    /// Apple's `TextEncoding` number.
+    text_encoding: u32,
     directional: bool,
     lossy: bool,
     /// True if all 256 bytes have a mapping.

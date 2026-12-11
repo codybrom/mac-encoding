@@ -26,10 +26,21 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   example `x-mac-japanese`.
 - `Encoding::from_name`, which knows the labels, the identifiers, Apple's
   names, and the CoreFoundation names.
+- `Encoding::from_script`, which finds the encoding from a classic Mac OS
+  script code and a system region code. It obeys section 9 of Apple's
+  `ReadMe.txt`. For example, `smRoman` with `verTurkey` is Mac OS Turkish.
+- `Encoding::from_font_name`, for the fonts Symbol, Zapf Dingbats, and
+  .Keyboard.
+- `Encoding::text_encoding` and `Encoding::from_text_encoding`, for Apple's
+  `TextEncoding` numbers. CoreFoundation uses the same numbers.
+- `script_of_font`, which gives the script code of a font family ID, from
+  Apple Technical Note TE 02.
 - `remove_transcoding_hints`, which removes Apple's private use characters
   U+F860 to U+F87F from decoded text.
 - `tests/whatwg_cjk.rs`, which compares the CJK tables with the `Shift_JIS`,
   `GBK`, `Big5`, and `EUC-KR` indexes of the standard.
+- `tests/script.rs`, which examines the script codes, the region codes, the
+  font ID ranges, and the `TextEncoding` numbers.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 - `examples/throughput.rs`, which measures the speed of each encoding.
