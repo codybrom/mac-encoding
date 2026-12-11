@@ -80,7 +80,7 @@ assert_eq!(Encoding::from_label("x-mac-turkish"), None);
 `Encoding::charset_name` gives the name that Apple's CoreFoundation gives,
 for example `x-mac-centraleurroman`.
 
-## Script codes and region codes
+## Script codes, region codes, and language codes
 
 Classic Mac OS does not keep an encoding name with text. The Script Manager
 identifies an encoding by its script code. A file name has the script code in
@@ -89,9 +89,10 @@ code. Some encodings share a script code. The system region code or the font
 name tells you which of them to use.
 
 `Encoding::from_script` obeys the rules in section 9 of Apple's `ReadMe.txt`.
-`script_of_font` gives the script code of a font family ID, from the ranges in
-Apple Technical Note TE 02. `Encoding::from_font_name` finds the encoding of
-the fonts Symbol, Zapf Dingbats, and .Keyboard.
+`Encoding::from_language` obeys the comments of the language codes in
+`Script.h`. `script_of_font` gives the script code of a font family ID, from
+the ranges in Apple Technical Note TE 02. `Encoding::from_font_name` finds the
+encoding of the fonts Symbol, Zapf Dingbats, and .Keyboard.
 `Encoding::text_encoding` gives Apple's `TextEncoding` number from
 `TextCommon.h`, and `Encoding::from_text_encoding` finds the encoding for a
 number.
@@ -105,6 +106,8 @@ assert_eq!(Encoding::from_script(0, 21), Some(Encoding::Icelandic));
 assert_eq!(Encoding::from_script(4, 48), Some(Encoding::Farsi));
 assert_eq!(Encoding::from_font_name("Zapf Dingbats"), Some(Encoding::Dingbats));
 assert_eq!(Encoding::from_text_encoding(35), Some(Encoding::Turkish));
+// langIcelandic (15).
+assert_eq!(Encoding::from_language(15), Some(Encoding::Icelandic));
 // Font family ID 17920 is in the range of smArabic (4).
 assert_eq!(mac_encoding::script_of_font(17920), Some(4));
 ```

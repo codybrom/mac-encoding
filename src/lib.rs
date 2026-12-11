@@ -160,7 +160,8 @@
 //! family ID. [`Encoding::from_script`] finds the encoding from a script code
 //! and a system region code, with the rules in Apple's notes. For example,
 //! the script code `smRoman` with the region code `verTurkey` is Mac OS
-//! Turkish. [`script_of_font`] gives the script code of a font family ID.
+//! Turkish. [`Encoding::from_language`] finds the encoding from a language
+//! code. [`script_of_font`] gives the script code of a font family ID.
 //! [`Encoding::from_font_name`] finds the encoding of the fonts Symbol, Zapf
 //! Dingbats, and .Keyboard. [`Encoding::text_encoding`] gives Apple's
 //! `TextEncoding` number, which CoreFoundation also uses.

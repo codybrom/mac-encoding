@@ -1,5 +1,6 @@
 //! Finds the encoding from the data that classic Mac OS keeps with text: a
-//! script code, a region code, a font, or a `TextEncoding` number.
+//! script code, a region code, a language code, a font, or a `TextEncoding`
+//! number.
 //!
 //! Classic Mac OS does not keep an encoding name with text. The Script
 //! Manager identifies an encoding by its script code. Font family IDs are in
@@ -12,7 +13,8 @@
 //! Apple's `ReadMe.txt`. That file is with the mapping files.
 //! `SOURCES.lock` gives its address. The numbers of the script codes and the
 //! region codes are from `Script.h`, and the `TextEncoding` numbers are from
-//! `TextCommon.h`. The font ID ranges are from Apple Technical Note TE 02,
+//! `TextCommon.h`. The comments in `Script.h` give the encoding of each
+//! language code. The font ID ranges are from Apple Technical Note TE 02,
 //! "Font Family Numbers".
 
 use crate::{Encoding, ALL};
@@ -180,6 +182,98 @@ impl Encoding {
             SM_THAI => Encoding::Thai,
             SM_ETHIOPIC if region == VER_NUNAVUT => Encoding::Inuit,
             SM_CENTRAL_EURO_ROMAN => Encoding::CentralEuropean,
+            _ => return None,
+        };
+        Some(encoding)
+    }
+
+    /// Finds the encoding for a language code.
+    ///
+    /// The comment of each language code in `Script.h` gives its script, for
+    /// example "modified smRoman/Icelandic script" for `langIcelandic` (15).
+    /// This function gives the encoding of that script. The result is `None`
+    /// if the comment gives no script code, for example "Roman script" for
+    /// `langMaltese` (16) or "Cyrillic script" for `langUzbek` (47). Mac OS
+    /// Roman and Mac OS Cyrillic do not have all the letters of those
+    /// languages. The result is also `None` for a language with a script
+    /// that has no encoding in this crate, for example `langTibetan` (63).
+    ///
+    /// Older documents disagree with `Script.h` about one language. The THINK
+    /// Reference gives `smEastEurRoman` for `langRomanian` (37). `Script.h`
+    /// and Apple's `ReadMe.txt` give Mac OS Romanian, and this function obeys
+    /// them.
+    ///
+    /// Five languages have "smRoman or modified smRoman/Celtic script":
+    /// Irish Gaelic, Welsh, Breton, Scottish Gaelic, and Manx Gaelic. This
+    /// function gives Mac OS Celtic for them. Mac OS Celtic has the letters
+    /// of Mac OS Roman that these languages use.
+    ///
+    /// ```
+    /// # use mac_encoding::Encoding;
+    /// assert_eq!(Encoding::from_language(15), Some(Encoding::Icelandic));
+    /// assert_eq!(Encoding::from_language(0), Some(Encoding::Roman));
+    /// assert_eq!(Encoding::from_language(16), None);
+    /// ```
+    pub fn from_language(language: i16) -> Option<Self> {
+        let encoding = match language {
+            // English, French, German, Italian, Dutch, Swedish, Spanish,
+            // Danish, Portuguese, Norwegian, Finnish, Flemish, Albanian,
+            // Indonesian, Malay, Somali, Swahili, Kinyarwanda, Rundi, Nyanja,
+            // Malagasy, Basque, Catalan, Latin, Quechua, Guarani, Aymara,
+            // Javanese, Sundanese, Galician, Afrikaans, Tongan, Greenlandic,
+            // and Nynorsk: "smRoman script".
+            0..=9 | 13 | 34 | 36 | 81 | 83 | 88..=93 | 129..=134 | 138..=141 | 147 | 149 | 151 => {
+                Encoding::Roman
+            }
+            // Greek: "Greek script (monotonic) using smRoman script code".
+            14 => Encoding::Greek,
+            // Icelandic and Faroese: "modified smRoman/Icelandic script".
+            15 | 30 => Encoding::Icelandic,
+            // Turkish: "modified smRoman/Turkish script".
+            17 => Encoding::Turkish,
+            // Croatian and Slovenian: "modified smRoman/Croatian script".
+            18 | 40 => Encoding::Croatian,
+            // Romanian: "modified smRoman/Romanian script".
+            37 => Encoding::Romanian,
+            // Irish Gaelic, Breton, Scottish Gaelic, and Manx Gaelic: "smRoman
+            // or modified smRoman/Celtic script". Welsh: "modified
+            // smRoman/Celtic script".
+            35 | 128 | 142 | 144 | 145 => Encoding::Celtic,
+            // Irish Gaelic in the old script: "modified smRoman/Gaelic script
+            // (using dot above)".
+            146 => Encoding::Gaelic,
+            // Hebrew and Yiddish: "smHebrew script".
+            10 | 41 => Encoding::Hebrew,
+            #[cfg(feature = "cjk")]
+            11 => Encoding::Japanese,
+            // "Chinese (Mandarin) in traditional characters".
+            #[cfg(feature = "cjk")]
+            19 => Encoding::ChineseTraditional,
+            // "Chinese (Mandarin) in simplified characters".
+            #[cfg(feature = "cjk")]
+            33 => Encoding::ChineseSimplified,
+            #[cfg(feature = "cjk")]
+            23 => Encoding::Korean,
+            // Arabic, Urdu, and Kurdish: "smArabic script".
+            12 | 20 | 60 => Encoding::Arabic,
+            // Farsi: "modified smArabic/Farsi script".
+            31 => Encoding::Farsi,
+            // Hindi, Nepali, Sanskrit, and Marathi: "smDevanagari script".
+            21 | 64..=66 => Encoding::Devanagari,
+            22 => Encoding::Thai,
+            69 => Encoding::Gujarati,
+            // Punjabi: "smGurmukhi script".
+            70 => Encoding::Gurmukhi,
+            // Lithuanian, Polish, Hungarian, Estonian, Latvian, Czech, and
+            // Slovak: "smCentralEuroRoman script".
+            24..=28 | 38 | 39 => Encoding::CentralEuropean,
+            // Russian, Serbian, Macedonian, Bulgarian, Byelorussian, and
+            // Moldavian: "smCyrillic script". Ukrainian: "modified
+            // smCyrillic/Ukrainian script". Mac OS Cyrillic has the
+            // Ukrainian letters from Mac OS 9.
+            32 | 42..=46 | 53 => Encoding::Cyrillic,
+            // Inuktitut: "Inuit script using smEthiopic script code".
+            143 => Encoding::Inuit,
             _ => return None,
         };
         Some(encoding)

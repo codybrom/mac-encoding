@@ -168,6 +168,78 @@ fn three_fonts_have_their_own_encoding() {
 }
 
 #[test]
+fn each_language_gives_the_encoding_in_script_h() {
+    // The comments of the language codes in `Script.h`.
+    let cases = [
+        (0, Some(Encoding::Roman)),            // langEnglish: smRoman script
+        (14, Some(Encoding::Greek)),           // langGreek: "using smRoman script code"
+        (15, Some(Encoding::Icelandic)),       // langIcelandic
+        (30, Some(Encoding::Icelandic)),       // langFaroese
+        (17, Some(Encoding::Turkish)),         // langTurkish
+        (18, Some(Encoding::Croatian)),        // langCroatian
+        (40, Some(Encoding::Croatian)),        // langSlovenian
+        (37, Some(Encoding::Romanian)),        // langRomanian
+        (128, Some(Encoding::Celtic)),         // langWelsh
+        (35, Some(Encoding::Celtic)),          // langIrishGaelic
+        (146, Some(Encoding::Gaelic)),         // langIrishGaelicScript
+        (31, Some(Encoding::Farsi)),           // langFarsi
+        (20, Some(Encoding::Arabic)),          // langUrdu
+        (41, Some(Encoding::Hebrew)),          // langYiddish
+        (45, Some(Encoding::Cyrillic)),        // langUkrainian
+        (25, Some(Encoding::CentralEuropean)), // langPolish
+        (66, Some(Encoding::Devanagari)),      // langMarathi
+        (70, Some(Encoding::Gurmukhi)),        // langPunjabi
+        (143, Some(Encoding::Inuit)),          // langInuktitut
+        (16, None),                            // langMaltese: "Roman script"
+        (47, None),                            // langUzbek: "Cyrillic script"
+        (59, None),                            // langPashto: "Arabic script"
+        (63, None),                            // langTibetan
+        (148, None),                           // langGreekAncient
+        (32767, None),                         // langUnspecified
+        (-1, None),
+    ];
+    for (language, encoding) in cases {
+        assert_eq!(Encoding::from_language(language), encoding, "{language}");
+    }
+    #[cfg(feature = "cjk")]
+    {
+        assert_eq!(Encoding::from_language(11), Some(Encoding::Japanese));
+        assert_eq!(
+            Encoding::from_language(19),
+            Some(Encoding::ChineseTraditional)
+        );
+        assert_eq!(
+            Encoding::from_language(33),
+            Some(Encoding::ChineseSimplified)
+        );
+        assert_eq!(Encoding::from_language(23), Some(Encoding::Korean));
+    }
+}
+
+#[test]
+fn the_language_agrees_with_the_region() {
+    // A language and its region give the same encoding.
+    let pairs = [
+        (17, 24),  // Turkish, verTurkey
+        (15, 21),  // Icelandic, verIceland
+        (18, 68),  // Croatian, verCroatia
+        (37, 39),  // Romanian, verRomania
+        (128, 79), // Welsh, verWelsh
+        (146, 81), // Irish Gaelic script, verIrishGaelicScript
+        (14, 20),  // Greek, verGreece
+    ];
+    for (language, region) in pairs {
+        assert_eq!(
+            Encoding::from_language(language),
+            Encoding::from_script(0, region),
+            "{language}"
+        );
+    }
+    assert_eq!(Encoding::from_language(31), Encoding::from_script(4, 48));
+    assert_eq!(Encoding::from_language(143), Encoding::from_script(28, 78));
+}
+
+#[test]
 fn font_ids_are_in_the_ranges_of_te_02() {
     use mac_encoding::script_of_font;
     // The table in Apple Technical Note TE 02.
