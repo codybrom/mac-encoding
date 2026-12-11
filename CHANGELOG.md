@@ -32,6 +32,7 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `GBK`, `Big5`, and `EUC-KR` indexes of the standard.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
+- `examples/throughput.rs`, which measures the speed of each encoding.
 
 ### Changed
 

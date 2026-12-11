@@ -231,6 +231,14 @@ the four tables have approximately 38,000 two-byte codes.
   `remove_transcoding_hints` removes them. The result does not encode back to
   the same bytes.
 
+## Speed
+
+`examples/throughput.rs` measures the speed of each encoding:
+
+```sh
+cargo run --release --example throughput
+```
+
 ## What this crate does not have
 
 Apple's notes describe font variants of Mac OS Japanese, for example the

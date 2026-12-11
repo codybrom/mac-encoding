@@ -16,6 +16,7 @@ categories = ["encoding", "no-std", "text-processing"]
 include = [
   "src/**",
   "tests/**",
+  "examples/**",
   "SOURCES.lock",
   "scripts/**",
   "README.md",
