@@ -11,6 +11,9 @@
 /fuzz/artifacts/
 /fuzz/coverage/
 
+# The bytecode that Python writes for scripts/extract-anthology.py
+__pycache__/
+
 # The backup files that `cargo fix` and `cargo clippy --fix` make
 **/*.rs.bk
 

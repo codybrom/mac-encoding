@@ -322,6 +322,27 @@ and stop. To run them, download the mapping files first:
 ./scripts/fetch-sources.sh
 ```
 
+`tests/anthology.rs` decodes real text from the Mac OS Anthology (1999), a
+set of DVD-ROMs from Apple. Discs 1 to 3 contain the installers of System 7.0
+to Mac OS 8.1 in more than 30 languages. The test reads samples from them:
+documents, file names, and the strings of `STR#` resources. It decodes each
+run of a document with the encoding of the font of the run, as the Mac did.
+Each sample that decodes with no error must encode again to the same bytes.
+On macOS, the test also compares each code with Apple's Text Encoding
+Converter. The two decoders agree on each code, except some codes where this
+crate follows Apple's mapping files. `KNOWN_DIFFERENCES` in the test gives
+these codes, and the reason for each.
+
+The repository does not contain the discs or the samples. To make the
+samples, use `scripts/extract-anthology.py` on macOS. Give it the path of each
+disc image:
+
+```sh
+python3 -I scripts/extract-anthology.py data/anthology d1.cdr d2.cdr d3.cdr
+```
+
+Without the directory `data/anthology/`, the test writes a notice and stops.
+
 The workflow `.github/workflows/ci.yml` downloads the files also. Its five
 jobs do these operations:
 

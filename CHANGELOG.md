@@ -70,6 +70,12 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   language codes, the font ID ranges, and the `TextEncoding` numbers.
 - `tests/codes.rs` and `tests/decomposed.rs`.
 - Fuzz targets for `cargo-fuzz` in `fuzz/`.
+- `tests/anthology.rs` and `scripts/extract-anthology.py`. The test decodes
+  real text from the installers of System 7 and Mac OS 8 on Apple's Mac OS
+  Anthology discs. The samples are documents, file names, and string
+  resources. On macOS, the test also compares each code with Apple's Text
+  Encoding Converter. The script gives the number of damaged resources in
+  each image.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 - `examples/throughput.rs`, which measures the speed of each encoding.
