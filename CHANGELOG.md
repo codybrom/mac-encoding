@@ -51,13 +51,17 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   from the comments in `Script.h`.
 - `script_of_font`, which gives the script code of a font family ID, from
   Apple Technical Note TE 02.
+- `Encoding::codes` and `Encoding::floor_code_boundary`, which divide bytes
+  into codes. A cut at a code boundary does not divide a two-byte character.
+- `Encoding::decode_pascal`, `Encoding::encode_pascal`, and `PascalError`,
+  for Pascal strings.
 - `remove_transcoding_hints`, which removes Apple's private use characters
   U+F860 to U+F87F from decoded text.
 - `tests/whatwg_cjk.rs`, which compares the CJK tables with the `Shift_JIS`,
   `GBK`, `Big5`, and `EUC-KR` indexes of the standard.
 - `tests/script.rs`, which examines the script codes, the region codes, the
   language codes, the font ID ranges, and the `TextEncoding` numbers.
-- `tests/decomposed.rs`.
+- `tests/codes.rs` and `tests/decomposed.rs`.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 - `examples/throughput.rs`, which measures the speed of each encoding.

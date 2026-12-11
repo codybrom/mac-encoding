@@ -35,7 +35,7 @@ fn push_value(out: &mut String, table: &Table, value: u16) {
 }
 
 /// The result of one step of the decoder.
-enum Step {
+pub(crate) enum Step {
     /// A mapping: its decoder value and its number of bytes.
     Text(u16, usize),
     /// No mapping. The value is the number of bytes in the error.
@@ -66,7 +66,7 @@ enum Step {
 /// of the Shift_JIS, Big5, and EUC-KR decoders in the standard. If the next
 /// byte is an ASCII byte, the decoder reads it again as a new code. If not,
 /// the next byte is part of the error.
-fn step(table: &Table, byte: u8, next: Option<u8>, last: bool) -> Step {
+pub(crate) fn step(table: &Table, byte: u8, next: Option<u8>, last: bool) -> Step {
     let dec2 = table.dec2.filter(|dec2| dec2.starts_code(byte));
     if let Some(dec2) = dec2 {
         match next {

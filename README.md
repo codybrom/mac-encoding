@@ -181,6 +181,39 @@ for each decomposed character found no code with different bytes.
 CoreFoundation does not encode 28 of the forms that this crate encodes, for
 example `=` with U+0338 for `≠`. Unicode makes these forms equivalent.
 
+## Pascal strings and codes
+
+Resources and Finder data keep text as Pascal strings: a length byte, and
+then the bytes. `Encoding::decode_pascal` gives the text and the bytes after
+the string. `Encoding::encode_pascal` gives an error if the text is too long
+for the string.
+
+```rust
+use mac_encoding::{Encoding, PascalError};
+
+let (name, rest) = Encoding::Roman.decode_pascal(b"\x08Read Me!\x00").unwrap();
+assert_eq!(name, "Read Me!");
+assert_eq!(rest, b"\x00");
+
+// A Str31 holds 31 bytes.
+let pascal = Encoding::Roman.encode_pascal("Read Me!", 31).unwrap();
+assert_eq!(pascal, b"\x08Read Me!");
+assert!(matches!(
+    Encoding::Roman.encode_pascal(&"x".repeat(32), 31),
+    Err(PascalError::TooLong { len: 32, max: 31 })
+));
+
+// A resource type is four bytes.
+let code: [u8; 4] = Encoding::Roman.encode("TEXT").unwrap().try_into().unwrap();
+assert_eq!(&code, b"TEXT");
+```
+
+In a CJK encoding, the second byte of a two-byte code can have the same value
+as a one-byte code. Thus a cut at a random byte can divide a character.
+`Encoding::codes` divides bytes into codes, as the Script Manager routine
+`ParseTable` does. `Encoding::floor_code_boundary` finds the last position
+before an index that does not divide a code. Use it to cut text to a length.
+
 ## The source of the tables
 
 **This repository does not contain the mapping files.** Apple's published
@@ -237,6 +270,7 @@ The command `cargo test` runs from a new clone. Most of the tests read only
   the input into parts at random positions. The result for the parts must be
   the same as the result for all the input at one time.
 - `tests/names.rs` examines the names and the transcoding hints.
+- `tests/codes.rs` examines the codes, the boundaries, and the Pascal strings.
 - `tests/decomposed.rs` examines decomposed text. It also reads
   `UnicodeData.txt` if it is in `data/`. Its decomposition code is
   independent of the generator.

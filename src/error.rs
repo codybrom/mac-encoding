@@ -92,3 +92,47 @@ impl fmt::Display for DecodeError {
 }
 
 impl core::error::Error for DecodeError {}
+
+/// The text does not fit in a Pascal string, or it does not encode.
+///
+/// [`Encoding::encode_pascal`] gives this error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PascalError {
+    /// The encoding has no byte for a character of the text.
+    Encode(EncodeError),
+    /// The encoded text has more bytes than the Pascal string can hold.
+    TooLong {
+        /// The number of bytes of the encoded text.
+        len: usize,
+        /// The largest number of bytes that the Pascal string can hold.
+        max: u8,
+    },
+}
+
+impl fmt::Display for PascalError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PascalError::Encode(error) => error.fmt(f),
+            PascalError::TooLong { len, max } => write!(
+                f,
+                "the text has {len} bytes, but the Pascal string holds only {max} bytes"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for PascalError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            PascalError::Encode(error) => Some(error),
+            PascalError::TooLong { .. } => None,
+        }
+    }
+}
+
+impl From<EncodeError> for PascalError {
+    fn from(error: EncodeError) -> Self {
+        PascalError::Encode(error)
+    }
+}

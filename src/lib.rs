@@ -232,6 +232,29 @@
 //! assert_eq!(Encoding::Turkish.text_encoding(), 35);
 //! ```
 //!
+//! # Pascal strings and codes
+//!
+//! Resources and Finder data keep text as Pascal strings: a length byte,
+//! and then the bytes. [`Encoding::decode_pascal`] and
+//! [`Encoding::encode_pascal`] read and write them.
+//!
+//! In a CJK encoding, the second byte of a two-byte code can have the same
+//! value as a one-byte code. Thus a cut at a random byte can divide a
+//! character. [`Encoding::codes`] divides bytes into codes, as the Script
+//! Manager routine `ParseTable` does. [`Encoding::floor_code_boundary`] finds
+//! the last position before an index that does not divide a code.
+//!
+//! ```
+//! use mac_encoding::Encoding;
+//!
+//! let (name, rest) = Encoding::Roman.decode_pascal(b"\x08Read Me!\x00").unwrap();
+//! assert_eq!((name.as_str(), rest), ("Read Me!", &b"\x00"[..]));
+//!
+//! // A resource type is four bytes.
+//! let code: [u8; 4] = Encoding::Roman.encode("TEXT").unwrap().try_into().unwrap();
+//! assert_eq!(&code, b"TEXT");
+//! ```
+//!
 //! # This crate does not use `std`
 //!
 //! The crate is `no_std` and uses `alloc` for [`String`] and [`Vec`]. It has
@@ -253,13 +276,15 @@ extern crate alloc;
 extern crate std;
 
 mod codec;
+mod codes;
 mod error;
 pub mod macroman;
 mod script;
 mod stream;
 mod tables;
 
-pub use error::{DecodeError, EncodeError};
+pub use codes::Codes;
+pub use error::{DecodeError, EncodeError, PascalError};
 pub use script::script_of_font;
 pub use stream::{Decoder, Encoder};
 pub use tables::{Encoding, ALL};
