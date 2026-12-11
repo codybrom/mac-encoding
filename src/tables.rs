@@ -35712,8 +35712,8 @@ pub(crate) static JAPANESE: Table = Table {
         0xFF9B, // 0xDB 'ﾛ'
         0xFF9C, // 0xDC 'ﾜ'
         0xFF9D, // 0xDD 'ﾝ'
-        0xFF9E, // 0xDE '\u{ff9e}'
-        0xFF9F, // 0xDF '\u{ff9f}'
+        0xFF9E, // 0xDE 'ﾞ'
+        0xFF9F, // 0xDF 'ﾟ'
         0xDFFF, // 0xE0 no mapping
         0xDFFF, // 0xE1 no mapping
         0xDFFF, // 0xE2 no mapping
@@ -45744,8 +45744,8 @@ pub(crate) static JAPANESE: Table = Table {
         (0xFF9B, 0xDB),   // 'ﾛ'
         (0xFF9C, 0xDC),   // 'ﾜ'
         (0xFF9D, 0xDD),   // 'ﾝ'
-        (0xFF9E, 0xDE),   // '\u{ff9e}'
-        (0xFF9F, 0xDF),   // '\u{ff9f}'
+        (0xFF9E, 0xDE),   // 'ﾞ'
+        (0xFF9F, 0xDF),   // 'ﾟ'
         (0xFFE3, 0x8150), // '￣'
         (0xFFE5, 0x818F), // '￥'
     ],

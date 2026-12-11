@@ -557,14 +557,37 @@ fn write_u16s(out: &mut String, indent: &str, values: &[u16]) {
     }
 }
 
-/// Gives a comment that shows a text. `{:?}` escapes the control
-/// characters.
-fn show(text: &str) -> String {
+/// Writes `text` as a Rust literal: a char literal for one character, or a
+/// string literal for more than one.
+///
+/// A character with no visible form alone becomes an escape. Refer to
+/// [`Ucd::is_hidden`]. The function does not use `{:?}`, because the
+/// escapes of `{:?}` come from the Unicode version of the toolchain. With
+/// `{:?}`, two toolchains write different tables from the same files.
+fn literal(ucd: &Ucd, text: &str) -> String {
     let mut chars = text.chars();
-    match (chars.next(), chars.next()) {
-        (Some(c), None) => format!("{c:?}"),
-        _ => format!("{text:?}"),
+    let quote = match (chars.next(), chars.next()) {
+        (Some(_), None) => '\'',
+        _ => '"',
+    };
+    let mut out = String::from(quote);
+    for c in text.chars() {
+        match c {
+            '\0' => out.push_str("\\0"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\\' => out.push_str("\\\\"),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c);
+            }
+            c if ucd.is_hidden(c) => write!(out, "\\u{{{:x}}}", u32::from(c)).unwrap(),
+            c => out.push(c),
+        }
     }
+    out.push(quote);
+    out
 }
 
 /// The values of one table, as the crate reads them. [`build_table`] makes
@@ -835,7 +858,7 @@ fn build_table(spec: &Spec, ucd: &Ucd, mut mappings: Vec<Mapping>) -> BuiltTable
 }
 
 /// Writes the static `Table` of one encoding, and its `Dec2` if it has one.
-fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
+fn emit_table(out: &mut String, ucd: &Ucd, spec: &Spec, table: &BuiltTable) {
     let Spec {
         variant,
         apple_name,
@@ -873,7 +896,7 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
         let shown = if text.is_empty() {
             "no mapping".to_string()
         } else {
-            show(text)
+            literal(ucd, text)
         };
         writeln!(out, "        0x{value:04X}, // 0x{byte:02X} {shown}").unwrap();
     }
@@ -888,7 +911,7 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
     writeln!(out, "    seq_max: {},", table.seq_max).unwrap();
     out.push_str("    seqs: &[\n");
     for (text, code) in &table.seqs {
-        writeln!(out, "        ({text:?}, 0x{code:02X}),").unwrap();
+        writeln!(out, "        ({}, 0x{code:02X}),", literal(ucd, text)).unwrap();
     }
     out.push_str("    ],\n");
 
@@ -904,7 +927,12 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
 
     out.push_str("    enc1: &[\n");
     for (c, code, text) in &table.enc1 {
-        writeln!(out, "        (0x{c:04X}, 0x{code:02X}), // {}", show(text)).unwrap();
+        writeln!(
+            out,
+            "        (0x{c:04X}, 0x{code:02X}), // {}",
+            literal(ucd, text)
+        )
+        .unwrap();
     }
     out.push_str("    ],\n};\n\n");
 
@@ -1013,7 +1041,7 @@ fn main() {
          use crate::{Dec2, Table};\n\n",
     );
     for (spec, table) in &tables {
-        emit_table(&mut generated, spec, table);
+        emit_table(&mut generated, &ucd, spec, table);
     }
     emit_encodings(&mut generated, &tables);
 
@@ -1066,6 +1094,11 @@ struct Ucd {
     /// A compatibility decomposition starts with a `<tag>`. This map does
     /// not include them.
     decomposition: BTreeMap<char, Vec<char>>,
+    /// The general category of each code point that has its own line.
+    category: BTreeMap<u32, String>,
+    /// The ranges that the file gives with a `First` line and a `Last` line,
+    /// for example the CJK ideographs, and the category of each range.
+    ranges: Vec<(u32, u32, String)>,
 }
 
 impl Ucd {
@@ -1078,9 +1111,24 @@ impl Ucd {
         });
         let mut ccc = BTreeMap::new();
         let mut decomposition = BTreeMap::new();
+        let mut category = BTreeMap::new();
+        let mut ranges = Vec::new();
+        let mut first = None;
         for line in source.lines() {
             let fields: Vec<&str> = line.split(';').collect();
-            let c = char::from_u32(u32::from_str_radix(fields[0], 16).unwrap());
+            let value = u32::from_str_radix(fields[0], 16).unwrap();
+            let general = fields[2].to_string();
+            if fields[1].ends_with(", First>") {
+                first = Some(value);
+            } else if fields[1].ends_with(", Last>") {
+                let start = first
+                    .take()
+                    .expect("a Last line comes after its First line");
+                ranges.push((start, value, general));
+            } else {
+                category.insert(value, general);
+            }
+            let c = char::from_u32(value);
             // The surrogates are not scalars. They have no decomposition.
             let Some(c) = c else { continue };
             let class: u8 = fields[3].parse().unwrap();
@@ -1095,7 +1143,37 @@ impl Ucd {
                 decomposition.insert(c, parts);
             }
         }
-        Ucd { ccc, decomposition }
+        Ucd {
+            ccc,
+            decomposition,
+            category,
+            ranges,
+        }
+    }
+
+    /// Gives the general category of `c`. A code point that the file does
+    /// not give is `Cn`, unassigned.
+    fn category(&self, c: char) -> &str {
+        let value = u32::from(c);
+        if let Some(general) = self.category.get(&value) {
+            return general;
+        }
+        self.ranges
+            .iter()
+            .find(|(start, end, _)| (*start..=*end).contains(&value))
+            .map_or("Cn", |(_, _, general)| general)
+    }
+
+    /// Tells you if `c` has no visible form alone. These characters are
+    /// the control characters, the format characters, the combining marks
+    /// that have no width, the separators other than U+0020, the private
+    /// use characters, and the unassigned code points.
+    fn is_hidden(&self, c: char) -> bool {
+        match self.category(c) {
+            "Cc" | "Cf" | "Co" | "Cn" | "Mn" | "Me" | "Zl" | "Zp" => true,
+            "Zs" => c != ' ',
+            _ => false,
+        }
     }
 
     fn class(&self, c: char) -> u8 {
