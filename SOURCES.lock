@@ -42,6 +42,11 @@ afce027def8db108de0607a76f1aae00787a4b2c7a44f68a359d9053c50a30bf  apple/TURKISH.
 5a121b8f45b0a32db3df63c79deba201cd22b2f7624f240c8e4ea1e45910bb04  apple/UKRAINE.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/UKRAINE.TXT
 238758a906d84ec9bd2c5934738768ea96a9c9f9b1a7465741720cdf3ca48391  apple/ReadMe.txt  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ReadMe.txt
 
+# The Unicode Character Database, version 17.0.0. The generator reads the
+# canonical decompositions in this file. Refer to "Decomposed text" in the
+# generator.
+2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c  unicode/UnicodeData.txt  https://www.unicode.org/Public/17.0.0/ucd/UnicodeData.txt
+
 # WHATWG Encoding Standard indexes. The tests compare them with the tables.
 # The generator does not read them.
 5e2b0aa162f3032cf6c96a119f59f698da80c16d58014080a6bd246d7ade3c38  whatwg/index-macintosh.txt  https://encoding.spec.whatwg.org/index-macintosh.txt

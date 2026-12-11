@@ -177,6 +177,114 @@ pub(crate) fn decode(
     Ok(out)
 }
 
+/// Gives the texts in [`Table::seqs`] that start with `c`.
+///
+/// The function finds `c` in the short list [`Table::seq_index`]. Most code
+/// points start no text. Thus most calls compare only numbers.
+fn seqs_from(table: &Table, c: char) -> &'static [(&'static str, u16)] {
+    let Ok(key) = u16::try_from(u32::from(c)) else {
+        return &[];
+    };
+    let index = table.seq_index;
+    match index.binary_search_by_key(&key, |(first, _)| *first) {
+        Ok(i) => {
+            let start = usize::from(index[i].1);
+            let end = index
+                .get(i + 1)
+                .map_or(table.seqs.len(), |(_, s)| usize::from(*s));
+            &table.seqs[start..end]
+        }
+        Err(_) => &[],
+    }
+}
+
+/// Finds the one-code-point mapping for `c`.
+fn encode_char(table: &Table, c: char) -> Option<u16> {
+    let key = u16::try_from(u32::from(c)).ok()?;
+    table
+        .enc1
+        .binary_search_by_key(&key, |(k, _)| *k)
+        .ok()
+        .map(|i| table.enc1[i].1)
+}
+
+// The Hangul jamo and syllables. Section 3.12 of The Unicode Standard gives
+// these values and the formula in `compose_hangul`.
+const L_BASE: u32 = 0x1100;
+const V_BASE: u32 = 0x1161;
+const T_BASE: u32 = 0x11A7;
+const S_BASE: u32 = 0xAC00;
+const L_COUNT: u32 = 19;
+const V_COUNT: u32 = 21;
+const T_COUNT: u32 = 28;
+/// The length in UTF-8 of each jamo: three bytes.
+const JAMO_LEN: usize = 3;
+
+/// Gives the index of `c` if it is a leading consonant.
+fn jamo_l(c: char) -> Option<u32> {
+    (u32::from(c).checked_sub(L_BASE)).filter(|l| *l < L_COUNT)
+}
+
+/// Gives the index of `c` if it is a vowel.
+fn jamo_v(c: char) -> Option<u32> {
+    (u32::from(c).checked_sub(V_BASE)).filter(|v| *v < V_COUNT)
+}
+
+/// Gives the index of `c` if it is a trailing consonant. Index 0 is not a
+/// consonant. It shows a syllable with no trailing consonant.
+fn jamo_t(c: char) -> Option<u32> {
+    (u32::from(c).checked_sub(T_BASE)).filter(|t| (1..T_COUNT).contains(t))
+}
+
+/// Tells you if `c` is a Hangul syllable with no trailing consonant. A
+/// trailing consonant after it makes a different syllable.
+fn syllable_lv(c: char) -> Option<u32> {
+    let s = u32::from(c).checked_sub(S_BASE)?;
+    (s < L_COUNT * V_COUNT * T_COUNT && s % T_COUNT == 0).then_some(u32::from(c))
+}
+
+/// Finds the code for the Hangul syllable at the start of `rest`, if `rest`
+/// starts with decomposed jamo.
+///
+/// HFS+ keeps a Hangul syllable as two or three jamo. Mac OS Korean has codes
+/// only for the syllables. For other characters, the generator adds the
+/// decomposed forms to the table. It cannot do this for Hangul: Mac OS Korean
+/// has 2,350 syllables, and the list of texts with more than one code point
+/// has space for 2,047 texts. Refer to `SEQ_BASE` in `src/lib.rs`. Thus this
+/// function uses the formula of Unicode. These forms are equivalent to a
+/// syllable:
+///
+/// - a leading consonant and a vowel,
+/// - a leading consonant, a vowel, and a trailing consonant,
+/// - a syllable with no trailing consonant, and a trailing consonant.
+///
+/// The function tries the syllable with the trailing consonant first, and
+/// then the syllable without it.
+fn compose_hangul(table: &Table, rest: &str) -> Option<(u16, usize)> {
+    let mut chars = rest.chars();
+    let first = chars.next()?;
+    let (lv, len) = match syllable_lv(first) {
+        Some(lv) => (lv, first.len_utf8()),
+        None => {
+            let l = jamo_l(first)?;
+            let v = jamo_v(chars.next()?)?;
+            (S_BASE + (l * V_COUNT + v) * T_COUNT, 2 * JAMO_LEN)
+        }
+    };
+    if let Some(t) = chars.next().and_then(jamo_t) {
+        let lvt = char::from_u32(lv + t).expect("a Hangul syllable");
+        if let Some(code) = encode_char(table, lvt) {
+            return Some((code, len + JAMO_LEN));
+        }
+    }
+    if len == first.len_utf8() {
+        // A syllable alone. `encode_prefix` finds it in the usual way.
+        return None;
+    }
+    let lv = char::from_u32(lv).expect("a Hangul syllable");
+    encode_char(table, lv).map(|code| (code, len))
+}
+
 /// Finds the code for the longest mapping at the start of `rest`.
 ///
 /// The result has the code and the number of bytes of `rest` that it
@@ -186,44 +294,59 @@ pub(crate) fn decode(
 /// byte.
 fn encode_prefix(table: &Table, rest: &str) -> Option<(u16, usize)> {
     let c = rest.chars().next()?;
-    let first = &rest[..c.len_utf8()];
-
-    // The list is in text sequence. Thus the texts that start with `first`
-    // are adjacent, and the first of them is the first text that is not
-    // less than `first`. Mac OS Korean has more than 800 such texts. Thus
-    // a binary search is necessary.
-    let start = table.seqs.partition_point(|(text, _)| *text < first);
-    let longest = table.seqs[start..]
+    let longest = seqs_from(table, c)
         .iter()
-        .take_while(|(text, _)| text.starts_with(first))
         .filter(|(text, _)| rest.starts_with(text))
         .max_by_key(|(text, _)| text.len());
     if let Some((text, code)) = longest {
         return Some((*code, text.len()));
     }
-
-    let key = u16::try_from(u32::from(c)).ok()?;
-    table
-        .enc1
-        .binary_search_by_key(&key, |(k, _)| *k)
-        .ok()
-        .map(|i| (table.enc1[i].1, c.len_utf8()))
+    if let Some(found) = compose_hangul(table, rest) {
+        return Some(found);
+    }
+    encode_char(table, c).map(|code| (code, c.len_utf8()))
 }
 
 /// Tells you if `rest` can be the start of a longer sequence.
 ///
 /// If the input stops in a sequence, the encoder cannot know the longest
 /// match before the next part. For example, in Mac OS Korean, `0` is byte
-/// `0x30`. But `0` with U+20DE after it is the code `0xA541`.
+/// `0x30`. But `0` with U+20DE after it is the code `0xA541`. In Mac OS
+/// Roman, `e` is byte `0x65`, but `e` with U+0301 after it is `é`, byte
+/// `0x8E`.
 fn can_grow(table: &Table, rest: &str) -> bool {
-    if rest.len() >= table.seq_max {
+    let Some(c) = rest.chars().next() else {
+        return false;
+    };
+    if rest.len() < table.seq_max
+        && seqs_from(table, c)
+            .iter()
+            .any(|(text, _)| text.len() > rest.len() && text.starts_with(rest))
+    {
+        return true;
+    }
+    // A leading consonant, a leading consonant and a vowel, or a syllable
+    // with no trailing consonant can become a different syllable with the
+    // next jamo. Each of these forms has two jamo or fewer.
+    if rest.len() > 2 * JAMO_LEN {
         return false;
     }
-    let start = table.seqs.partition_point(|(text, _)| *text < rest);
-    table.seqs[start..]
-        .iter()
-        .take_while(|(text, _)| text.starts_with(rest))
-        .any(|(text, _)| text.len() > rest.len())
+    let mut chars = rest.chars();
+    let grows = match (chars.next(), chars.next(), chars.next()) {
+        (Some(l), None, None) => jamo_l(l).is_some() || syllable_lv(l).is_some(),
+        (Some(l), Some(v), None) => jamo_l(l).is_some() && jamo_v(v).is_some(),
+        _ => false,
+    };
+    grows && has_hangul(table)
+}
+
+/// Tells you if the table has a Hangul syllable.
+fn has_hangul(table: &Table) -> bool {
+    let first = table.enc1.partition_point(|(k, _)| u32::from(*k) < S_BASE);
+    table
+        .enc1
+        .get(first)
+        .is_some_and(|(k, _)| u32::from(*k) < S_BASE + L_COUNT * V_COUNT * T_COUNT)
 }
 
 /// Writes a code: one byte, or a lead byte and a trail byte.

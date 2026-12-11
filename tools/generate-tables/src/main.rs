@@ -67,6 +67,33 @@
 //! number to each old variant. Apple publishes no mapping file for them.
 //! Thus each variant in [`ENCODINGS`] is the current mapping file with the
 //! changes that its notes give. Refer to `Spec::changes`.
+//!
+//! # Decomposed text
+//!
+//! Unicode can write `é` as one code point, U+00E9, or as two, `e` and
+//! U+0301 COMBINING ACUTE ACCENT. The two forms are "canonically
+//! equivalent". HFS+ keeps file names in the decomposed form. Apple's
+//! mapping files give only one form for each character. Thus the encoder
+//! also gets these forms of each mapping:
+//!
+//! - the full canonical decomposition (NFD),
+//! - the decomposition of one step, for example U+03CA U+0301 for U+0390.
+//!
+//! Each form has two code points or more. A code point with a decomposition
+//! of one code point, for example U+2126 OHM SIGN, does not get a form. A
+//! mapping to such a code point also does not give forms. For example, Mac
+//! OS Japanese maps `0x81F0` to U+212B ANGSTROM SIGN. Its decomposition is
+//! `A` and U+030A, but that text does not encode to `0x81F0`. Apple's
+//! CoreFoundation obeys the same rules.
+//!
+//! The tool adds a form only if the encoder cannot encode it with the
+//! mappings of the file. Thus text that the decoder writes always encodes to
+//! the same bytes as before. The decoder does not use these forms.
+//!
+//! The decompositions come from `UnicodeData.txt`. That file gives no
+//! decomposition for a Hangul syllable. Thus the tool adds no forms for
+//! Hangul, and the encoder composes Hangul when it runs. `compose_hangul` in
+//! `src/codec.rs` gives the reason.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -560,11 +587,16 @@ struct BuiltTable {
     seqs: Vec<(String, u16)>,
     /// The length in bytes of the longest text in `seqs`, or 0.
     seq_max: usize,
+    /// The first code point of the texts in `seqs`, with the position of its
+    /// first text.
+    seq_index: Vec<(u16, u16)>,
     /// The code point, the code, and the text of each mapping with one code
     /// point, in code point sequence.
     enc1: Vec<(u16, u16, String)>,
     /// The two-byte codes, if the encoding has them.
     grid: Option<Grid>,
+    /// The number of decomposed forms that the generator added.
+    added_count: usize,
 }
 
 /// The two-byte codes of one table. Refer to `Dec2` in `src/lib.rs`.
@@ -577,7 +609,7 @@ struct Grid {
 }
 
 /// Builds the table of one encoding from its mappings.
-fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
+fn build_table(spec: &Spec, ucd: &Ucd, mut mappings: Vec<Mapping>) -> BuiltTable {
     let Spec {
         stem,
         variant,
@@ -663,6 +695,12 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
         enc.entry(control).or_insert(u16::from(byte));
     }
 
+    // The decomposed forms. They are only for the encoder. Refer to
+    // "Decomposed text" at the top of this file.
+    let added = equivalent_forms(ucd, &enc);
+    let added_count = added.len();
+    enc.extend(added);
+
     // A text with more than one code point goes into one list, in text
     // sequence. The decoder finds the text by its position in the list. The
     // encoder does a binary search on the list. Each such text is also in
@@ -695,6 +733,17 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
     // An `Encoder` for input in parts keeps text that can start a longer
     // sequence. For this, it must know the length of the longest sequence.
     let seq_max = seqs.iter().map(|(text, _)| text.len()).max().unwrap_or(0);
+
+    // The first code point of each text in `seqs`, and the position of its
+    // first text. The list is in text sequence. Thus the texts with the same
+    // first code point are adjacent.
+    let mut seq_index: Vec<(u16, u16)> = Vec::new();
+    for (i, (text, _)) in seqs.iter().enumerate() {
+        let first = bmp_value(stem, text.chars().next().unwrap());
+        if !matches!(seq_index.last(), Some((c, _)) if *c == first) {
+            seq_index.push((first, u16::try_from(i).unwrap()));
+        }
+    }
 
     // A mapping with one code point goes into a list for a binary search.
     let enc1: Vec<(u16, u16, String)> = enc
@@ -778,8 +827,10 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
             .collect(),
         seqs,
         seq_max,
+        seq_index,
         enc1,
         grid,
+        added_count,
     }
 }
 
@@ -838,6 +889,16 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
     out.push_str("    seqs: &[\n");
     for (text, code) in &table.seqs {
         writeln!(out, "        ({text:?}, 0x{code:02X}),").unwrap();
+    }
+    out.push_str("    ],\n");
+
+    out.push_str("    seq_index: &[\n");
+    for line in table.seq_index.chunks(6) {
+        let items: Vec<String> = line
+            .iter()
+            .map(|(c, i)| format!("(0x{c:04X}, {i}),"))
+            .collect();
+        writeln!(out, "        {}", items.join(" ")).unwrap();
     }
     out.push_str("    ],\n");
 
@@ -917,6 +978,8 @@ fn main() {
         .ancestors()
         .nth(2)
         .expect("the generator must sit two directories below the repository root");
+    let ucd = Ucd::load(&root.join("data/unicode/UnicodeData.txt"));
+
     let tables: Vec<(&Spec, BuiltTable)> = ENCODINGS
         .iter()
         .map(|spec| {
@@ -927,7 +990,12 @@ fn main() {
                     path.display()
                 )
             });
-            (spec, build_table(spec, parse(&source, spec.stem)))
+            let table = build_table(spec, &ucd, parse(&source, spec.stem));
+            println!(
+                "{}: {} decomposed forms for the encoder",
+                table.name, table.added_count
+            );
+            (spec, table)
         })
         .collect();
 
@@ -988,4 +1056,138 @@ fn apply_changes(mappings: &mut Vec<Mapping>, variant: &str, changes: &[(u8, Opt
             }
         }
     }
+}
+
+/// The data from `UnicodeData.txt` that the tool uses.
+struct Ucd {
+    /// The canonical combining class of each code point that has one.
+    ccc: BTreeMap<char, u8>,
+    /// The canonical decomposition mapping of each code point that has one.
+    /// A compatibility decomposition starts with a `<tag>`. This map does
+    /// not include them.
+    decomposition: BTreeMap<char, Vec<char>>,
+}
+
+impl Ucd {
+    fn load(path: &Path) -> Ucd {
+        let source = std::fs::read_to_string(path).unwrap_or_else(|e| {
+            panic!(
+                "cannot read {}: {e}\nDo ./scripts/fetch-sources.sh first.",
+                path.display()
+            )
+        });
+        let mut ccc = BTreeMap::new();
+        let mut decomposition = BTreeMap::new();
+        for line in source.lines() {
+            let fields: Vec<&str> = line.split(';').collect();
+            let c = char::from_u32(u32::from_str_radix(fields[0], 16).unwrap());
+            // The surrogates are not scalars. They have no decomposition.
+            let Some(c) = c else { continue };
+            let class: u8 = fields[3].parse().unwrap();
+            if class != 0 {
+                ccc.insert(c, class);
+            }
+            if !fields[5].is_empty() && !fields[5].starts_with('<') {
+                let parts = fields[5]
+                    .split(' ')
+                    .map(|h| char::from_u32(u32::from_str_radix(h, 16).unwrap()).unwrap())
+                    .collect();
+                decomposition.insert(c, parts);
+            }
+        }
+        Ucd { ccc, decomposition }
+    }
+
+    fn class(&self, c: char) -> u8 {
+        self.ccc.get(&c).copied().unwrap_or(0)
+    }
+
+    /// Puts the combining marks in the canonical sequence: a stable sort of
+    /// each run of marks by their class. Section 3.11 of The Unicode
+    /// Standard gives this rule.
+    fn reorder(&self, chars: &mut [char]) {
+        for end in (1..chars.len()).rev() {
+            for i in 0..end {
+                let (a, b) = (self.class(chars[i]), self.class(chars[i + 1]));
+                if a > b && b != 0 {
+                    chars.swap(i, i + 1);
+                }
+            }
+        }
+    }
+
+    /// The full canonical decomposition (NFD) of a text.
+    fn nfd(&self, text: &str) -> String {
+        fn push(ucd: &Ucd, c: char, out: &mut Vec<char>) {
+            match ucd.decomposition.get(&c) {
+                Some(parts) => parts.iter().for_each(|p| push(ucd, *p, out)),
+                None => out.push(c),
+            }
+        }
+        let mut out = Vec::new();
+        text.chars().for_each(|c| push(self, c, &mut out));
+        self.reorder(&mut out);
+        out.into_iter().collect()
+    }
+
+    /// The decomposition of one step of a text: the function replaces each
+    /// code point with its decomposition mapping one time.
+    fn one_step(&self, text: &str) -> String {
+        let mut out: Vec<char> = text
+            .chars()
+            .flat_map(|c| match self.decomposition.get(&c) {
+                Some(parts) => parts.clone(),
+                None => vec![c],
+            })
+            .collect();
+        self.reorder(&mut out);
+        out.into_iter().collect()
+    }
+}
+
+/// Tells you if the encoder can encode `text` with the mappings in `enc`.
+/// The encoder takes the longest mapping at each position.
+fn can_encode(enc: &BTreeMap<String, u16>, text: &str) -> bool {
+    let mut rest = text;
+    while !rest.is_empty() {
+        let longest = rest
+            .char_indices()
+            .map(|(i, c)| i + c.len_utf8())
+            .filter(|end| enc.contains_key(&rest[..*end]))
+            .max();
+        match longest {
+            Some(end) => rest = &rest[end..],
+            None => return false,
+        }
+    }
+    true
+}
+
+/// Gives the decomposed forms of the mappings in `enc` that the encoder
+/// cannot encode with the mappings of the file. Refer to "Decomposed text"
+/// at the top of this file.
+///
+/// If two mappings have the same decomposition, the lowest code wins. The
+/// mappings are in text sequence, not in code sequence. Thus the function
+/// compares the codes.
+fn equivalent_forms(ucd: &Ucd, enc: &BTreeMap<String, u16>) -> BTreeMap<String, u16> {
+    let mut added: BTreeMap<String, u16> = BTreeMap::new();
+    for (text, code) in enc {
+        let mut chars = text.chars();
+        let singleton = match (chars.next(), chars.next()) {
+            (Some(c), None) => ucd.decomposition.get(&c).is_some_and(|d| d.len() == 1),
+            _ => false,
+        };
+        if singleton {
+            continue;
+        }
+        for form in [ucd.one_step(text), ucd.nfd(text)] {
+            if form.chars().count() < 2 || enc.contains_key(&form) || can_encode(enc, &form) {
+                continue;
+            }
+            let entry = added.entry(form).or_insert(*code);
+            *entry = (*entry).min(*code);
+        }
+    }
+    added
 }

@@ -27,15 +27,24 @@ fn random_bytes(random: &mut Random, len: usize) -> Vec<u8> {
 }
 
 /// Gives random text. Most of it comes from bytes that decode. The other
-/// characters are the ends of sequences, and characters that have no code.
+/// characters are the ends of sequences, combining marks and Hangul jamo
+/// that can make a decomposed form, and characters that have no code.
 fn random_text(random: &mut Random, encoding: Encoding, len: usize) -> String {
-    const EXTRA: [char; 6] = [
+    const EXTRA: [char; 14] = [
         '\u{20DE}',
         '\u{F87F}',
         '\u{F87E}',
         '\u{F860}',
         '0',
         '\u{1F600}',
+        'e',
+        '\u{0301}',
+        '\u{0308}',
+        '\u{3099}',
+        '\u{1100}',
+        '\u{1161}',
+        '\u{11A8}',
+        '\u{AC00}',
     ];
     let mut text = String::new();
     while text.chars().count() < len {

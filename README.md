@@ -161,6 +161,26 @@ character as this crate. The one difference is byte `0xFF` of
 `GreekNoEuroSign`. Apple's note says that it had no character. The converter
 gives it a private use character.
 
+## Decomposed text
+
+Unicode can write `é` as one code point, U+00E9, or as `e` and U+0301
+COMBINING ACUTE ACCENT. HFS+ keeps file names in the decomposed form (NFD).
+The encoder accepts the two forms and gives the same bytes. Hangul jamo make a
+syllable, and kana with U+3099 make a voiced kana. The decoder always gives
+the composed form of Apple's mapping file.
+
+```rust
+use mac_encoding::Encoding;
+
+assert_eq!(Encoding::Roman.encode("Cafe\u{301}").unwrap(), b"Caf\x8E");
+assert_eq!(Encoding::Roman.decode(b"Caf\x8E"), "Caf\u{E9}");
+```
+
+Apple's CoreFoundation obeys the same rules. A comparison of the two encoders
+for each decomposed character found no code with different bytes.
+CoreFoundation does not encode 28 of the forms that this crate encodes, for
+example `=` with U+0338 for `≠`. Unicode makes these forms equivalent.
+
 ## The source of the tables
 
 **This repository does not contain the mapping files.** Apple's published
@@ -217,6 +237,9 @@ The command `cargo test` runs from a new clone. Most of the tests read only
   the input into parts at random positions. The result for the parts must be
   the same as the result for all the input at one time.
 - `tests/names.rs` examines the names and the transcoding hints.
+- `tests/decomposed.rs` examines decomposed text. It also reads
+  `UnicodeData.txt` if it is in `data/`. Its decomposition code is
+  independent of the generator.
 - `tests/script.rs` examines the script codes, the region codes, the font
   names, and the `TextEncoding` numbers. The expected values are from
   Apple's files.
@@ -274,8 +297,9 @@ jobs do these operations:
   character have the same code point. Keyboard has one such condition at
   U+2423. Apple's comment for that mapping says "hence no round-trip". The
   function `Encoding::decode_is_lossy` tells you which encodings do this. To
-  encode text and then to decode it is always correct. Only the opposite
-  sequence can give a different byte.
+  encode text and then to decode it always gives the same text, or text that
+  is canonically equivalent. Only the opposite sequence can give a different
+  byte.
 
 - **Mac OS Keyboard has no code for 22 control characters.** Apple's mapping
   files do not include the bytes `0x00` to `0x1F` and the byte `0x7F`. For all

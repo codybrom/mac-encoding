@@ -43,6 +43,10 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   OS release used, from the version of the release and the system region
   code. For example, Mac OS Roman on System 7.5.3 gives
   `RomanCurrencySign`.
+- The encoder accepts decomposed text (NFD), for example `e` and U+0301 for
+  `é`, and Hangul jamo. HFS+ keeps file names in this form. The generator
+  reads the decompositions from `UnicodeData.txt` 17.0.0, which is now in
+  `SOURCES.lock`.
 - `Encoding::from_language`, which finds the encoding for a language code,
   from the comments in `Script.h`.
 - `script_of_font`, which gives the script code of a font family ID, from
@@ -53,6 +57,7 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `GBK`, `Big5`, and `EUC-KR` indexes of the standard.
 - `tests/script.rs`, which examines the script codes, the region codes, the
   language codes, the font ID ranges, and the `TextEncoding` numbers.
+- `tests/decomposed.rs`.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 - `examples/throughput.rs`, which measures the speed of each encoding.
@@ -73,8 +78,11 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   200 KB smaller. Without the feature `cjk`, a program that uses Mac OS Roman
   is 35% smaller than with 0.1.1. The single-byte encodings give the same
   results as before.
-- The encoder finds a mapping with more than one code point with a binary
-  search. Mac OS Korean has more than 800 such mappings.
+- The encoder finds a mapping with more than one code point with an index
+  of first code points. Mac OS Korean has more than 800 such mappings.
+- If text encodes, the bytes decode to the same text, or to canonically
+  equivalent text if the text was decomposed. Before, decomposed text gave
+  an error.
 
 ## [0.1.1] - 2026-08-16
 

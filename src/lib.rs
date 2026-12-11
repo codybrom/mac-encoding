@@ -100,8 +100,10 @@
 //!
 //! [`Encoding::decode_is_lossy`] tells you about all four encodings.
 //! [`Encoding::is_directional`] tells you about the three with directions. To
-//! encode text and then to decode it is always correct. Only the opposite
-//! sequence can give a different byte.
+//! encode text and then to decode it always gives the same text, or text
+//! that is canonically equivalent. Refer to [decomposed
+//! text](#decomposed-text). Only the opposite sequence can give a different
+//! byte.
 //!
 //! # Control characters in Mac OS Keyboard
 //!
@@ -152,6 +154,28 @@
 //! current encodings. [`Encoding::for_system`] then gives the variant that a
 //! release used. [`Encoding::from_text_encoding`] knows the numbers of the
 //! variants.
+//!
+//! # Decomposed text
+//!
+//! Unicode can write `é` as one code point, U+00E9, or as `e` and U+0301
+//! COMBINING ACUTE ACCENT. The two forms are canonically equivalent. HFS+
+//! keeps file names in the decomposed form (NFD). The encoder accepts the
+//! two forms and gives the same bytes. The decoder always gives the composed
+//! form of Apple's mapping file.
+//!
+//! ```
+//! use mac_encoding::Encoding;
+//!
+//! assert_eq!(Encoding::Roman.encode("e\u{301}").unwrap(), [0x8E]);
+//! assert_eq!(Encoding::Roman.decode(&[0x8E]), "\u{E9}");
+//! ```
+//!
+//! The encoder accepts the full decomposition and the decomposition of one
+//! step. The combining marks must be in the canonical sequence. Hangul jamo
+//! make a syllable, as Unicode's formula gives. Apple's CoreFoundation
+//! obeys the same rules. It also does not change a code point with a
+//! decomposition of one code point, for example U+212A KELVIN SIGN to `K`.
+//! This crate also does not do that.
 //!
 //! # Streams
 //!
@@ -290,7 +314,14 @@ pub(crate) struct Table {
     seq_max: usize,
     /// The texts with more than one code point, in text sequence, and the
     /// code for each text. The decoder and the encoder both use this list.
+    /// The list also has decomposed forms that only the encoder uses. Refer
+    /// to "Decomposed text" in the generator.
     seqs: &'static [(&'static str, u16)],
+    /// The first code point of the texts in [`Self::seqs`], each with the
+    /// position of its first text, in code point sequence. The encoder
+    /// examines this short list of numbers first. Thus it compares texts
+    /// only if a text can start at the current position.
+    seq_index: &'static [(u16, u16)],
     /// The mappings with one code point, as `(code point, code)`, in code
     /// point sequence.
     enc1: &'static [(u16, u16)],
@@ -390,7 +421,8 @@ impl Encoding {
     /// you which of the two codes the bytes had. Thus one byte can decode to
     /// text that encodes to a different byte. The opposite sequence is always
     /// correct. To encode text and then to decode it always gives the first
-    /// text again.
+    /// text again, or a canonically equivalent text if the first text was
+    /// decomposed.
     ///
     /// The result is true for Mac OS Arabic, Farsi, Hebrew, and Keyboard. In
     /// the first three encodings, the left-to-right form and the
