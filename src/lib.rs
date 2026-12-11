@@ -69,11 +69,13 @@
 //! a new code. If not, the next byte is part of the error.
 //!
 //! ```
+//! # #[cfg(feature = "cjk")] {
 //! use mac_encoding::Encoding;
 //!
 //! assert_eq!(Encoding::Japanese.decode(&[0x88, 0xEA]), "\u{4E00}");
 //! // 0x8120 is not a code. The space is read again.
 //! assert_eq!(Encoding::Japanese.decode(&[0x81, 0x20]), "\u{FFFD} ");
+//! # }
 //! ```
 //!
 //! `JAPANESE.TXT` does not list the Shift-JIS user-defined range. But its
@@ -120,7 +122,14 @@
 //! # This crate does not use `std`
 //!
 //! The crate is `no_std` and uses `alloc` for [`String`] and [`Vec`]. It has
-//! no features and no dependencies.
+//! no dependencies.
+//!
+//! # The feature `cjk`
+//!
+//! The four CJK tables add approximately 310 KB to a program. The feature
+//! `cjk` controls them, and it is on by default. If your program does not
+//! use the CJK encodings, set `default-features = false` for this crate.
+//! Then [`Encoding`] and [`ALL`] do not have the four CJK encodings.
 
 #![no_std]
 #![forbid(unsafe_code)]

@@ -24,6 +24,15 @@ include = [
   "LICENSE-APACHE",
 ]
 
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["cjk"]
+# The four CJK encodings: Japanese, Chinese Simplified, Chinese Traditional,
+# and Korean. Their tables add approximately 310 KB to a program.
+cjk = []
+
 [lib]
 path = "src/lib.rs"
 

@@ -1568,6 +1568,7 @@ pub(crate) static CENTEURO: Table = Table {
     ],
 };
 
+#[cfg(feature = "cjk")]
 pub(crate) static CHINSIMP: Table = Table {
     id: "chinese-simplified",
     apple_name: "Mac OS Chinese Simplified",
@@ -9486,6 +9487,7 @@ pub(crate) static CHINSIMP: Table = Table {
 };
 
 /// The two-byte codes of Mac OS Chinese Simplified.
+#[cfg(feature = "cjk")]
 #[rustfmt::skip]
 static CHINSIMP_DEC2: Dec2 = Dec2 {
     trail_min: 0xA1,
@@ -10156,6 +10158,7 @@ static CHINSIMP_DEC2: Dec2 = Dec2 {
     ],
 };
 
+#[cfg(feature = "cjk")]
 pub(crate) static CHINTRAD: Table = Table {
     id: "chinese-traditional",
     apple_name: "Mac OS Chinese Traditional",
@@ -24055,6 +24058,7 @@ pub(crate) static CHINTRAD: Table = Table {
 };
 
 /// The two-byte codes of Mac OS Chinese Traditional.
+#[cfg(feature = "cjk")]
 #[rustfmt::skip]
 static CHINTRAD_DEC2: Dec2 = Dec2 {
     trail_min: 0x40,
@@ -31537,6 +31541,7 @@ pub(crate) static INUIT: Table = Table {
     ],
 };
 
+#[cfg(feature = "cjk")]
 pub(crate) static JAPANESE: Table = Table {
     id: "japanese",
     apple_name: "Mac OS Japanese",
@@ -41643,6 +41648,7 @@ pub(crate) static JAPANESE: Table = Table {
 };
 
 /// The two-byte codes of Mac OS Japanese.
+#[cfg(feature = "cjk")]
 #[rustfmt::skip]
 static JAPANESE_DEC2: Dec2 = Dec2 {
     trail_min: 0x40,
@@ -42801,6 +42807,7 @@ pub(crate) static KEYBOARD: Table = Table {
     ],
 };
 
+#[cfg(feature = "cjk")]
 pub(crate) static KOREAN: Table = Table {
     id: "korean",
     apple_name: "Mac OS Korean",
@@ -52597,6 +52604,7 @@ pub(crate) static KOREAN: Table = Table {
 };
 
 /// The two-byte codes of Mac OS Korean.
+#[cfg(feature = "cjk")]
 #[rustfmt::skip]
 static KOREAN_DEC2: Dec2 = Dec2 {
     trail_min: 0x41,
@@ -56455,7 +56463,9 @@ impl Encoding {
             Encoding::Arabic => &ARABIC,
             Encoding::Celtic => &CELTIC,
             Encoding::CentralEuropean => &CENTEURO,
+            #[cfg(feature = "cjk")]
             Encoding::ChineseSimplified => &CHINSIMP,
+            #[cfg(feature = "cjk")]
             Encoding::ChineseTraditional => &CHINTRAD,
             Encoding::Croatian => &CROATIAN,
             Encoding::Cyrillic => &CYRILLIC,
@@ -56469,8 +56479,10 @@ impl Encoding {
             Encoding::Hebrew => &HEBREW,
             Encoding::Icelandic => &ICELAND,
             Encoding::Inuit => &INUIT,
+            #[cfg(feature = "cjk")]
             Encoding::Japanese => &JAPANESE,
             Encoding::Keyboard => &KEYBOARD,
+            #[cfg(feature = "cjk")]
             Encoding::Korean => &KOREAN,
             Encoding::Roman => &ROMAN,
             Encoding::Romanian => &ROMANIAN,
@@ -56486,7 +56498,9 @@ pub const ALL: &[Encoding] = &[
     Encoding::Arabic,
     Encoding::Celtic,
     Encoding::CentralEuropean,
+    #[cfg(feature = "cjk")]
     Encoding::ChineseSimplified,
+    #[cfg(feature = "cjk")]
     Encoding::ChineseTraditional,
     Encoding::Croatian,
     Encoding::Cyrillic,
@@ -56500,8 +56514,10 @@ pub const ALL: &[Encoding] = &[
     Encoding::Hebrew,
     Encoding::Icelandic,
     Encoding::Inuit,
+    #[cfg(feature = "cjk")]
     Encoding::Japanese,
     Encoding::Keyboard,
+    #[cfg(feature = "cjk")]
     Encoding::Korean,
     Encoding::Roman,
     Encoding::Romanian,
@@ -56522,8 +56538,14 @@ pub enum Encoding {
     /// Mac OS Central European.
     CentralEuropean,
     /// Mac OS Chinese Simplified.
+    ///
+    /// This encoding is available only with the feature `cjk`. The feature is on by default.
+    #[cfg(feature = "cjk")]
     ChineseSimplified,
     /// Mac OS Chinese Traditional.
+    ///
+    /// This encoding is available only with the feature `cjk`. The feature is on by default.
+    #[cfg(feature = "cjk")]
     ChineseTraditional,
     /// Mac OS Croatian.
     Croatian,
@@ -56550,10 +56572,16 @@ pub enum Encoding {
     /// Mac OS Inuit.
     Inuit,
     /// Mac OS Japanese.
+    ///
+    /// This encoding is available only with the feature `cjk`. The feature is on by default.
+    #[cfg(feature = "cjk")]
     Japanese,
     /// Mac OS Keyboard.
     Keyboard,
     /// Mac OS Korean.
+    ///
+    /// This encoding is available only with the feature `cjk`. The feature is on by default.
+    #[cfg(feature = "cjk")]
     Korean,
     /// Mac OS Roman.
     Roman,

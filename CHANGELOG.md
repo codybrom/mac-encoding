@@ -16,6 +16,8 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the multi-byte decoders in the WHATWG Encoding Standard.
 - The Shift-JIS user-defined range of Mac OS Japanese, `0xF040` to `0xFCFC`.
   It maps to U+E000 to U+E98B, as the notes in `JAPANESE.TXT` say.
+- The feature `cjk`, on by default. It controls the four CJK tables, which
+  add approximately 310 KB to a program.
 - `DecodeError::len`, the number of bytes in the error: 1 or 2.
 
 ### Changed
@@ -31,7 +33,9 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Each table uses `u16` values and not pointers. In the old format, the CJK
   tables add approximately 2 MB to a program. In the new format, they add
   approximately 310 KB. The 21 single-byte tables are also approximately
-  200 KB smaller. The single-byte encodings give the same results as before.
+  200 KB smaller. Without the feature `cjk`, a program that uses Mac OS Roman
+  is 35% smaller than with 0.1.1. The single-byte encodings give the same
+  results as before.
 - The encoder finds a mapping with more than one code point with a binary
   search. Mac OS Korean has more than 800 such mappings.
 

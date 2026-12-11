@@ -5,7 +5,9 @@
 //! These tests examine the conditions that are not lines in the files: the
 //! lead bytes, the errors, and the user-defined range of Mac OS Japanese.
 //! They examine the tables only. Thus they run without the directory
-//! `data/`.
+//! `data/`. They run only with the feature `cjk`.
+
+#![cfg(feature = "cjk")]
 
 use mac_encoding::Encoding;
 

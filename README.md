@@ -14,8 +14,8 @@ font encodings. The other four are the CJK encodings: Japanese, Chinese
 Simplified, Chinese Traditional, and Korean. The decode and encode operations
 obey the WHATWG [Encoding Standard](https://encoding.spec.whatwg.org/).
 
-The crate has no dependencies, no features, and no build script. It is
-`no_std` and uses `alloc`. It must have Rust 1.81 or later.
+The crate has no dependencies and no build script. It is `no_std` and uses
+`alloc`. It must have Rust 1.81 or later.
 
 ```rust
 use mac_encoding::Encoding;
@@ -34,6 +34,17 @@ Mac OS Roman is the encoding that most persons use. The module
 use mac_encoding::macroman;
 
 assert_eq!(macroman::decode(b"CODE"), "CODE");
+```
+
+## The feature `cjk`
+
+The four CJK tables add approximately 310 KB to a program. The feature `cjk`
+controls them, and it is on by default. If your program does not use the CJK
+encodings, turn the feature off:
+
+```toml
+[dependencies]
+mac-encoding = { version = "0.1", default-features = false }
 ```
 
 ## The source of the tables
@@ -108,7 +119,8 @@ and stop. To run them, download the mapping files first:
 The workflow `.github/workflows/ci.yml` downloads the files also. Its five
 jobs do these operations:
 
-- run the tests on the stable release and on Rust 1.81
+- run the tests on the stable release and on Rust 1.81, with the feature
+  `cjk` and without it
 - check the format with `cargo fmt` and the code with `cargo clippy`
 - build the crate for a target that has no `std`
 - write the tables again and compare the result with `src/tables.rs`

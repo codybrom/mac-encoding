@@ -21,7 +21,9 @@ const FILES: &[(Encoding, &str)] = &[
     (Encoding::Arabic, "ARABIC"),
     (Encoding::Celtic, "CELTIC"),
     (Encoding::CentralEuropean, "CENTEURO"),
+    #[cfg(feature = "cjk")]
     (Encoding::ChineseSimplified, "CHINSIMP"),
+    #[cfg(feature = "cjk")]
     (Encoding::ChineseTraditional, "CHINTRAD"),
     (Encoding::Croatian, "CROATIAN"),
     (Encoding::Cyrillic, "CYRILLIC"),
@@ -35,8 +37,10 @@ const FILES: &[(Encoding, &str)] = &[
     (Encoding::Hebrew, "HEBREW"),
     (Encoding::Icelandic, "ICELAND"),
     (Encoding::Inuit, "INUIT"),
+    #[cfg(feature = "cjk")]
     (Encoding::Japanese, "JAPANESE"),
     (Encoding::Keyboard, "KEYBOARD"),
+    #[cfg(feature = "cjk")]
     (Encoding::Korean, "KOREAN"),
     (Encoding::Roman, "ROMAN"),
     (Encoding::Romanian, "ROMANIAN"),
@@ -457,6 +461,7 @@ fn ascii_is_not_assumed_to_be_transparent() {
     assert_ne!(Encoding::Keyboard.decode(b"a"), "a");
     // In Mac OS Japanese, byte 0x5C is YEN SIGN. Byte 0x80 is REVERSE
     // SOLIDUS.
+    #[cfg(feature = "cjk")]
     assert_eq!(Encoding::Japanese.decode(b"\\"), "\u{00A5}");
 
     let reassigns =
@@ -470,6 +475,7 @@ fn ascii_is_not_assumed_to_be_transparent() {
         found,
         vec![
             Encoding::Dingbats,
+            #[cfg(feature = "cjk")]
             Encoding::Japanese,
             Encoding::Keyboard,
             Encoding::Symbol
@@ -522,6 +528,7 @@ fn defines_every_byte_matches_the_tables() {
     }
     assert!(Encoding::Roman.defines_every_byte());
     assert!(!Encoding::Symbol.defines_every_byte());
+    #[cfg(feature = "cjk")]
     assert!(!Encoding::Japanese.defines_every_byte());
 }
 

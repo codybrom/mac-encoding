@@ -332,6 +332,8 @@ fn show(text: &str) -> String {
 struct BuiltTable {
     /// The name of the static, for example `ROMAN`.
     name: String,
+    /// The `cfg` attribute for the static, or an empty text.
+    cfg: &'static str,
     directional: bool,
     lossy: bool,
     complete: bool,
@@ -365,6 +367,13 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
         user_defined: has_user_defined,
         ..
     } = spec;
+    // The CJK tables are large. The feature `cjk` controls them. Thus a
+    // program that does not use them does not include them.
+    let cfg = if leads.is_empty() {
+        ""
+    } else {
+        "#[cfg(feature = \"cjk\")]\n"
+    };
     if *has_user_defined {
         mappings.extend(user_defined());
     }
@@ -526,6 +535,7 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
 
     BuiltTable {
         name,
+        cfg,
         directional,
         lossy: collisions.values().any(|n| *n > 1),
         // `Encoding::defines_every_byte` reads this value. The generator knows
@@ -551,8 +561,8 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
         labels,
         ..
     } = spec;
-    let BuiltTable { name, .. } = table;
-    writeln!(out, "pub(crate) static {name}: Table = Table {{").unwrap();
+    let BuiltTable { name, cfg, .. } = table;
+    writeln!(out, "{cfg}pub(crate) static {name}: Table = Table {{").unwrap();
     writeln!(out, "    id: {:?},", variant_id(variant)).unwrap();
     writeln!(out, "    apple_name: {apple_name:?},").unwrap();
     match whatwg_name {
@@ -596,7 +606,7 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
     if let Some(grid) = &table.grid {
         writeln!(
             out,
-            "/// The two-byte codes of {apple_name}.\n#[rustfmt::skip]\n\
+            "/// The two-byte codes of {apple_name}.\n{cfg}#[rustfmt::skip]\n\
              static {name}_DEC2: Dec2 = Dec2 {{"
         )
         .unwrap();
@@ -628,8 +638,8 @@ fn emit_encodings(out: &mut String, tables: &[(&Spec, BuiltTable)]) {
     for (spec, table) in tables {
         writeln!(
             out,
-            "            Encoding::{} => &{},",
-            spec.variant, table.name
+            "            {}Encoding::{} => &{},",
+            table.cfg, spec.variant, table.name
         )
         .unwrap();
     }
@@ -638,16 +648,21 @@ fn emit_encodings(out: &mut String, tables: &[(&Spec, BuiltTable)]) {
     out.push_str(
         "/// All the encodings in this crate, in Apple's sequence.\npub const ALL: &[Encoding] = &[\n",
     );
-    for (spec, _) in tables {
-        writeln!(out, "    Encoding::{},", spec.variant).unwrap();
+    for (spec, table) in tables {
+        writeln!(out, "    {}Encoding::{},", table.cfg, spec.variant).unwrap();
     }
     out.push_str("];\n\n");
 
     out.push_str("/// The encodings. The generator writes this list and the tables together,\n/// so the two always agree.\n");
     out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]\n#[non_exhaustive]\npub enum Encoding {\n");
-    for (spec, _) in tables {
+    for (spec, table) in tables {
         writeln!(out, "    /// {}.", spec.apple_name).unwrap();
-        writeln!(out, "    {},", spec.variant).unwrap();
+        if !table.cfg.is_empty() {
+            out.push_str(
+                "    ///\n    /// This encoding is available only with the feature `cjk`. The feature is on by default.\n",
+            );
+        }
+        writeln!(out, "    {}{},", table.cfg, spec.variant).unwrap();
     }
     out.push_str("}\n");
 }
