@@ -167,8 +167,9 @@ gives it a private use character.
 Unicode can write `é` as one code point, U+00E9, or as `e` and U+0301
 COMBINING ACUTE ACCENT. HFS+ keeps file names in the decomposed form (NFD).
 The encoder accepts the two forms and gives the same bytes. Hangul jamo make a
-syllable, and kana with U+3099 make a voiced kana. The decoder always gives
-the composed form of Apple's mapping file.
+syllable, also in a code for a syllable and a mark, for example `운` and
+U+20DE in Mac OS Korean. Kana with U+3099 make a voiced kana. The decoder
+always gives the composed form of Apple's mapping file.
 
 ```rust
 use mac_encoding::Encoding;
@@ -197,7 +198,8 @@ assert_eq!(Encoding::Roman.encode_with_replacement("a→b", b'?'), b"a?b");
 
 The byte must be a complete one-byte code of the encoding. If not, the
 function panics. For example, in Mac OS Japanese, `0x88` is a lead byte, and
-it joins with the next byte. Mac OS Keyboard has no character for `?`.
+it joins with the next byte. In Mac OS Devanagari, `0xE9` joins with `0xE8`
+before it. Mac OS Keyboard has no character for `?`.
 `Encoding::is_one_byte_code` tells you if a byte is permitted.
 
 Do not encode one character at a time. Some codes are for a sequence of code

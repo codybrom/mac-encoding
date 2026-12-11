@@ -64,6 +64,71 @@ fn kana_and_jamo_encode_as_the_composed_character() {
     assert!(korean.encode("\u{1104}\u{1169}\u{11B7}").is_err());
 }
 
+/// Gives the jamo of a Hangul syllable: a leading consonant, a vowel, and a
+/// trailing consonant if it has one. Section 3.12 of The Unicode Standard
+/// gives the formula.
+#[cfg(feature = "cjk")]
+fn jamo(syllable: char) -> Option<Vec<char>> {
+    let s = u32::from(syllable)
+        .checked_sub(0xAC00)
+        .filter(|s| *s < 11_172)?;
+    let mut out = vec![
+        char::from_u32(0x1100 + s / (21 * 28))?,
+        char::from_u32(0x1161 + s % (21 * 28) / 28)?,
+    ];
+    if s % 28 != 0 {
+        out.push(char::from_u32(0x11A7 + s % 28)?);
+    }
+    Some(out)
+}
+
+#[cfg(feature = "cjk")]
+#[test]
+fn a_sequence_that_starts_with_a_syllable_accepts_jamo() {
+    // Mac OS Korean has codes for a syllable with a mark after it, for
+    // example 운 and U+20DE. The test finds these codes with the decoder.
+    // The text with the syllable as jamo must encode to the same code, in
+    // one part and with the jamo in a different part.
+    let korean = Encoding::Korean;
+    let mut found = 0;
+    for lead in 0xA1..=0xFEu8 {
+        for trail in 0x41..=0xFEu8 {
+            let Ok(text) = korean.decode_strict(&[lead, trail]) else {
+                continue;
+            };
+            let mut chars = text.chars();
+            let Some(syllable) = chars.next() else {
+                continue;
+            };
+            let marks: String = chars.collect();
+            let Some(parts) = jamo(syllable).filter(|_| !marks.is_empty()) else {
+                continue;
+            };
+            found += 1;
+            let jamo: String = parts.iter().collect();
+            let decomposed = format!("{jamo}{marks}");
+            assert_eq!(
+                korean.encode(&decomposed).unwrap(),
+                [lead, trail],
+                "{text:?}"
+            );
+            if let [l, v, t] = parts[..] {
+                // The syllable with no trailing consonant, and then the
+                // trailing consonant as a jamo.
+                let lv = korean.decode(&korean.encode(&format!("{l}{v}")).unwrap());
+                let mixed = format!("{lv}{t}{marks}");
+                assert_eq!(korean.encode(&mixed).unwrap(), [lead, trail], "{text:?}");
+            }
+            let mut encoder = korean.new_encoder();
+            let mut out = encoder.encode(&jamo, false).unwrap();
+            assert!(encoder.is_waiting(), "{text:?}");
+            out.extend(encoder.encode(&marks, true).unwrap());
+            assert_eq!(out, [lead, trail], "{text:?}");
+        }
+    }
+    assert!(found > 100, "found only {found} codes");
+}
+
 #[cfg(feature = "cjk")]
 #[test]
 fn a_stream_waits_for_the_rest_of_a_syllable() {

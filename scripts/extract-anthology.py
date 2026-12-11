@@ -91,7 +91,8 @@ def resources(rsrc: bytes) -> tuple[Resources, bool]:
     if len(rsrc) < 16:
         return out, True
     try:
-        data, rmap = struct.unpack(">II", rsrc[:8])
+        data, rmap, data_len = struct.unpack(">III", rsrc[:12])
+        data_end = min(data + data_len, len(rsrc))
         types = rmap + struct.unpack(">H", rsrc[rmap + 24 : rmap + 26])[0]
         for i in range(struct.unpack(">h", rsrc[types : types + 2])[0] + 1):
             e = types + 2 + 8 * i
@@ -101,6 +102,10 @@ def resources(rsrc: bytes) -> tuple[Resources, bool]:
                 rid, _, attr = struct.unpack(">hhI", rsrc[r : r + 8])
                 off = data + (attr & 0xFFFFFF)
                 size = struct.unpack(">I", rsrc[off : off + 4])[0]
+                # A slice past the end gives fewer bytes and no error. Thus
+                # examine the end of the resource data here.
+                if off + 4 + size > data_end:
+                    raise IndexError("the resource goes past the resource data")
                 out[(rtype, rid)] = rsrc[off + 4 : off + 4 + size]
     except (struct.error, IndexError):
         return out, False
@@ -373,21 +378,33 @@ def styl_runs(res: Resources) -> str:
     return "".join(lines)
 
 
+def pascal(data: bytes, i: int) -> bytes:
+    """Gives the Pascal string at offset i: a length byte, then the bytes.
+    Raises IndexError if the string goes past the end of data. A slice past
+    the end gives fewer bytes and no error. Thus this function examines the
+    end."""
+    end = i + 1 + data[i]
+    if end > len(data):
+        raise IndexError("the string goes past the end of the resource")
+    return data[i + 1 : end]
+
+
 def strings(res: Resources) -> tuple[list[bytes], int]:
     """Gives the strings of each `STR ` and `STR#` resource, and the number
-    of these resources that are damaged. A damaged resource gives the strings
-    before the damage."""
+    of these resources that are damaged. A damaged resource gives only the
+    complete strings before the damage."""
     out: list[bytes] = []
     damaged = 0
     for (rtype, _), data in sorted(res.items()):
         try:
             if rtype == b"STR ":
-                out.append(data[1 : 1 + data[0]])
+                out.append(pascal(data, 0))
             elif rtype == b"STR#":
                 i = 2
                 for _ in range(struct.unpack(">H", data[:2])[0]):
-                    out.append(data[i + 1 : i + 1 + data[i]])
-                    i += 1 + data[i]
+                    string = pascal(data, i)
+                    out.append(string)
+                    i += 1 + len(string)
         except (IndexError, struct.error):
             damaged += 1
     return out, damaged

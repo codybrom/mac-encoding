@@ -77,11 +77,14 @@ impl Encoding {
 
     /// Tells you if `byte` alone is a complete code of this encoding.
     ///
-    /// The byte must have a character, and no two-byte code can start with
-    /// it. Thus it decodes to the same text, and the bytes after it have no
-    /// effect. [`Self::encode_with_replacement`] accepts only such a byte. In
-    /// a CJK encoding, a lead byte is not a complete code. In a single-byte
-    /// encoding, a byte with no character is not a complete code.
+    /// The byte must have a character, no two-byte code can start with it,
+    /// and it must not join with a one-byte code before it. Thus it decodes
+    /// to the same text, and the bytes around it have no effect.
+    /// [`Self::encode_with_replacement`] accepts only such a byte. In a CJK
+    /// encoding, a lead byte is not a complete code. In a single-byte
+    /// encoding, a byte with no character is not a complete code. In Mac OS
+    /// Devanagari, `0xE9` is not a complete code, because it joins with
+    /// `0xE8` before it.
     ///
     /// ```
     /// use mac_encoding::{Encoding, ALL};

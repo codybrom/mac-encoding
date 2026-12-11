@@ -38,10 +38,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The checks below compare the tag with Cargo.toml and CHANGELOG.md.
+      # A manual run on a branch has no tag. Thus a manual run must select a
+      # tag, and a run on a branch stops here before the upload.
+      - name: Check that the run is for a version tag
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) echo "the run is for the tag $GITHUB_REF_NAME" ;;
+            *)
+              echo "$GITHUB_REF is not a version tag. Select a tag v... for a manual run." >&2
+              exit 1
+              ;;
+          esac
+
       # A tag that does not agree with Cargo.toml gives the wrong version on
       # crates.io. An upload is permanent, so stop before the upload.
       - name: Check that the tag agrees with Cargo.toml
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
           tag="${GITHUB_REF_NAME#v}"
           # The workspace has two packages, so select the crate by name.
@@ -56,7 +68,6 @@ jobs:
       # The entry in CHANGELOG.md says "Unreleased" until the release. Its
       # heading must have the date of the release before the upload.
       - name: Check that CHANGELOG.md has a date for this version
-        if: startsWith(github.ref, 'refs/tags/')
         run: |
           version="${GITHUB_REF_NAME#v}"
           heading="$(awk -v h="## [$version] - " 'index($0, h) == 1 { print; exit }' CHANGELOG.md)"
@@ -89,7 +100,6 @@ jobs:
       # The notes come from the entry for this version in CHANGELOG.md. This
       # step comes after the upload, so a failed upload makes no release.
       - name: Make the GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

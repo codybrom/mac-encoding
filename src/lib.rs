@@ -57,6 +57,13 @@
 //! both use the longest match first. Thus these mappings are correct in the
 //! two directions.
 //!
+//! In Mac OS Devanagari, Gujarati, and Gurmukhi, a byte with a one-byte
+//! mapping can also start a two-byte code. For example, in Mac OS
+//! Devanagari, `0xE8` is VIRAMA, and `0xE8 0xE9` is VIRAMA and ZERO WIDTH
+//! JOINER. Alone, `0xE9` is NUKTA. Thus VIRAMA and then NUKTA has no correct
+//! encoding. The encoder does not write a code that joins with the byte
+//! before it. It gives an error for NUKTA at that position.
+//!
 //! # The CJK encodings
 //!
 //! The standard does not have these four encodings. Its `Shift_JIS`, `GBK`,
@@ -172,10 +179,11 @@
 //!
 //! The encoder accepts the full decomposition and the decomposition of one
 //! step. The combining marks must be in the canonical sequence. Hangul jamo
-//! make a syllable, as Unicode's formula gives. Apple's CoreFoundation
-//! obeys the same rules. It also does not change a code point with a
-//! decomposition of one code point, for example U+212A KELVIN SIGN to `K`.
-//! This crate also does not do that.
+//! make a syllable, as Unicode's formula gives. This also applies to a code
+//! for a syllable and a mark, for example `운` and U+20DE in Mac OS Korean.
+//! Apple's CoreFoundation obeys the same rules. It also does not change a
+//! code point with a decomposition of one code point, for example U+212A
+//! KELVIN SIGN to `K`. This crate also does not do that.
 //!
 //! # Streams
 //!
@@ -602,8 +610,9 @@ impl Encoding {
     ///
     /// The function panics if [`Self::is_one_byte_code`] is false for
     /// `replacement`. For example, in Mac OS Japanese, `0x88` is a lead byte.
-    /// Such a byte joins with the next byte, or it does not decode. Mac OS
-    /// Keyboard has no character for `?`.
+    /// Such a byte joins with the next byte, or it does not decode. In Mac OS
+    /// Devanagari, `0xE9` joins with `0xE8` before it. Mac OS Keyboard has no
+    /// character for `?`.
     pub fn encode_with_replacement(self, text: &str, replacement: u8) -> Vec<u8> {
         let mut state = codec::EncodeState::default();
         let mode = codec::EncodeMode::Replace(replacement);

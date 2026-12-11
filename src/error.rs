@@ -23,7 +23,10 @@ use crate::Encoding;
 pub struct EncodeError {
     /// The encoding with no byte for [`Self::code_point`].
     pub encoding: Encoding,
-    /// The first code point with no mapping.
+    /// The first code point with no mapping. In Mac OS Devanagari, Gujarati,
+    /// and Gurmukhi, it can also be a code point with a code that joins with
+    /// the byte before it. Refer to [two conditions that the standard does
+    /// not include](crate#two-conditions-that-the-standard-does-not-include).
     pub code_point: char,
     /// The position of [`Self::code_point`] in the text, counted in bytes.
     /// For an [`crate::Encoder`], the position is in all the text from the

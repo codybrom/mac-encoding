@@ -32,6 +32,54 @@ fn the_codes_join_to_the_bytes_and_decode_as_the_bytes() {
 }
 
 #[test]
+fn the_encoder_writes_no_code_that_joins_with_the_byte_before_it() {
+    // In Mac OS Devanagari, Gujarati, and Gurmukhi, some bytes decode alone
+    // and also start a two-byte code. The test finds each such pair with the
+    // decoder. The text of the two bytes, one after the other, must encode
+    // to bytes that decode to the same text, or give an error. The same
+    // applies if the text comes in two parts.
+    let mut found = 0;
+    for encoding in mac_encoding::ALL.iter().copied() {
+        let alone: Vec<(u8, String)> = (0..=255u8)
+            .filter_map(|byte| {
+                encoding
+                    .decode_strict(&[byte])
+                    .ok()
+                    .map(|text| (byte, text))
+            })
+            .collect();
+        for (before, first) in &alone {
+            for (byte, second) in &alone {
+                if encoding.codes(&[*before, *byte]).count() != 1 {
+                    continue;
+                }
+                found += 1;
+                let text = format!("{first}{second}");
+                if let Ok(bytes) = encoding.encode(&text) {
+                    assert_eq!(encoding.decode(&bytes), text, "{encoding}: {text:?}");
+                }
+                let mut encoder = encoding.new_encoder();
+                let first_part = encoder.encode(first, false);
+                let second_part = encoder.encode(second, true);
+                if let (Ok(mut bytes), Ok(rest)) = (first_part, second_part) {
+                    bytes.extend(rest);
+                    assert_eq!(encoding.decode(&bytes), text, "{encoding}: {text:?}");
+                }
+            }
+        }
+    }
+    assert!(found > 10, "found only {found} pairs");
+
+    // VIRAMA and then NUKTA. `0xE8 0xE9` is VIRAMA and ZERO WIDTH JOINER.
+    let error = Encoding::Devanagari.encode("\u{094D}\u{093C}").unwrap_err();
+    assert_eq!((error.code_point, error.index), ('\u{093C}', 3));
+    assert_eq!(
+        Encoding::Devanagari.encode_html("\u{094D}\u{093C}"),
+        b"\xE8&#2364;"
+    );
+}
+
+#[test]
 fn a_single_byte_encoding_has_one_byte_codes() {
     let bytes: Vec<u8> = (0..=255).collect();
     for encoding in [Encoding::Roman, Encoding::Cyrillic, Encoding::Symbol] {

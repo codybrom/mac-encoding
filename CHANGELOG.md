@@ -57,9 +57,10 @@ version.
   code. For example, Mac OS Roman on System 7.5.3 gives
   `RomanCurrencySign`.
 - The encoder accepts decomposed text (NFD), for example `e` and U+0301 for
-  `é`, and Hangul jamo. HFS+ keeps file names in this form. The generator
-  reads the decompositions from `UnicodeData.txt` 17.0.0, which is now in
-  `SOURCES.lock`.
+  `é`, and Hangul jamo. The jamo can also start a code for a syllable and a
+  mark, for example `운` and U+20DE in Mac OS Korean. HFS+ keeps file names
+  in this form. The generator reads the decompositions from
+  `UnicodeData.txt` 17.0.0, which is now in `SOURCES.lock`.
 - `Encoding::from_language`, which finds the encoding for a language code,
   from the comments in `Script.h`.
 - `script_of_font`, which gives the script code of a font family ID, from
@@ -86,7 +87,7 @@ version.
   with the results for all the input at one time.
 - `examples/throughput.rs`, which measures the speed of each encoding.
 - The release workflow stops before the upload if the entry for the version
-  in `CHANGELOG.md` has no date.
+  in `CHANGELOG.md` has no date. A manual run must select a version tag.
 
 ### Changed
 
@@ -112,6 +113,13 @@ version.
 - If text encodes, the bytes decode to the same text, or to canonically
   equivalent text if the text was decomposed. Before, decomposed text gave
   an error.
+
+### Fixed
+
+- In Mac OS Devanagari, Gujarati, and Gurmukhi, the encoder wrote a code
+  that joined with the byte before it. For example, VIRAMA and then NUKTA
+  gave `0xE8 0xE9`, which decodes as VIRAMA and ZERO WIDTH JOINER. Now the
+  encoder gives an error for NUKTA at that position.
 
 ## [0.1.1] - 2026-08-16
 

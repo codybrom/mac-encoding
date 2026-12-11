@@ -18,14 +18,21 @@ fn replacement_writes_the_byte_for_each_code_point_with_no_code() {
 
 #[test]
 fn a_replacement_byte_is_accepted_only_if_it_is_a_complete_code() {
-    // A byte is a complete one-byte code if it decodes alone, and if no
-    // following byte joins with it. The test finds these bytes with the
-    // decoder, independently of `is_one_byte_code`. The predicate must give
-    // the same answer, and the function must accept exactly these bytes.
+    // A byte is a complete one-byte code if it decodes alone, if no
+    // following byte joins with it, and if it joins with no byte before it
+    // that decodes alone. The test finds these bytes with the decoder,
+    // independently of `is_one_byte_code`. The predicate must give the same
+    // answer, and the function must accept exactly these bytes.
     for encoding in mac_encoding::ALL.iter().copied() {
+        let alone: Vec<u8> = (0..=255u8)
+            .filter(|byte| encoding.decode_strict(&[*byte]).is_ok())
+            .collect();
         for byte in 0..=255u8 {
-            let complete = encoding.decode_strict(&[byte]).is_ok()
-                && (0..=255u8).all(|next| encoding.codes(&[byte, next]).count() == 2);
+            let complete = alone.contains(&byte)
+                && (0..=255u8).all(|next| encoding.codes(&[byte, next]).count() == 2)
+                && alone
+                    .iter()
+                    .all(|before| encoding.codes(&[*before, byte]).count() == 2);
             assert_eq!(
                 encoding.is_one_byte_code(byte),
                 complete,
@@ -65,6 +72,14 @@ fn a_lead_byte_is_not_a_replacement_byte() {
     // Without the check, "a😀b" gives 61 88 62. The lead byte 0x88 joins
     // with the next byte if that byte is not ASCII.
     Encoding::Japanese.encode_with_replacement("a\u{1F600}b", 0x88);
+}
+
+#[test]
+#[should_panic(expected = "the replacement byte 0xE9 is not a one-byte code of Mac OS Devanagari")]
+fn a_byte_that_joins_with_the_byte_before_it_is_not_a_replacement_byte() {
+    // Without the check, "्😀" gives E8 E9. The decoder reads these two
+    // bytes as one code: VIRAMA and ZERO WIDTH JOINER.
+    Encoding::Devanagari.encode_with_replacement("\u{094D}\u{1F600}", 0xE9);
 }
 
 #[test]

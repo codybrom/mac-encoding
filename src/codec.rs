@@ -94,11 +94,33 @@ pub(crate) fn step(table: &Table, byte: u8, next: Option<u8>, last: bool) -> Ste
 }
 
 /// Tells you if `byte` alone is a complete code: it has a one-byte mapping,
-/// and no two-byte code starts with it. Thus [`step`] gives `Text(_, 1)` for
-/// it, and the next byte has no effect.
+/// no two-byte code starts with it, and it joins with no one-byte code
+/// before it. Thus [`step`] gives `Text(_, 1)` for it, and the codes around
+/// it have no effect. A lead byte of a CJK encoding has no one-byte
+/// mapping. Thus the encoder never writes it alone, and a byte after it is
+/// not part of the check.
 pub(crate) fn is_one_byte_code(table: &Table, byte: u8) -> bool {
-    table.dec1[usize::from(byte)] != UNMAPPED
+    let alone = |b: u8| table.dec1[usize::from(b)] != UNMAPPED;
+    alone(byte)
         && !table.dec2.is_some_and(|dec2| dec2.starts_code(byte))
+        && !(0..=u8::MAX).any(|before| alone(before) && joins(table, before, byte))
+}
+
+/// Tells you if the decoder reads `before` and `byte` as one two-byte code.
+///
+/// In Mac OS Devanagari, Gujarati, and Gurmukhi, a byte with a one-byte
+/// mapping can also start a two-byte code. For example, in Mac OS
+/// Devanagari, `0xE8` is VIRAMA, and `0xE8 0xE9` is VIRAMA and ZERO WIDTH
+/// JOINER. If the encoder writes `0xE8` and then `0xE9`, the decoder reads
+/// one code. Thus the encoder does not write a code that joins with the byte
+/// before it.
+fn joins(table: &Table, before: u8, byte: u8) -> bool {
+    matches!(step(table, before, Some(byte), true), Step::Text(_, 2))
+}
+
+/// Gives the first byte of a code.
+fn first_byte(code: u16) -> u8 {
+    u8::try_from(code).unwrap_or(code.to_be_bytes()[0])
 }
 
 /// What the decoder does with a code that has no mapping.
@@ -269,28 +291,38 @@ fn syllable_lv(c: char) -> Option<u32> {
 /// The function tries the syllable with the trailing consonant first, and
 /// then the syllable without it.
 fn compose_hangul(table: &Table, rest: &str) -> Option<(u16, usize)> {
+    hangul_forms(rest)
+        .into_iter()
+        .flatten()
+        .find_map(|(syllable, len)| encode_char(table, syllable).map(|code| (code, len)))
+}
+
+/// Gives the syllables that the decomposed forms at the start of `rest`
+/// make, and the number of bytes of `rest` for each syllable.
+///
+/// The first result is the syllable with a trailing consonant, if `rest`
+/// has one. The second result is the syllable without it. A syllable alone
+/// is not a decomposed form. Thus it gives no result. Refer to
+/// [`compose_hangul`] for the forms.
+fn hangul_forms(rest: &str) -> [Option<(char, usize)>; 2] {
     let mut chars = rest.chars();
-    let first = chars.next()?;
+    let Some(first) = chars.next() else {
+        return [None, None];
+    };
     let (lv, len) = match syllable_lv(first) {
         Some(lv) => (lv, first.len_utf8()),
-        None => {
-            let l = jamo_l(first)?;
-            let v = jamo_v(chars.next()?)?;
-            (S_BASE + (l * V_COUNT + v) * T_COUNT, 2 * JAMO_LEN)
-        }
+        None => match (jamo_l(first), chars.next().and_then(jamo_v)) {
+            (Some(l), Some(v)) => (S_BASE + (l * V_COUNT + v) * T_COUNT, 2 * JAMO_LEN),
+            _ => return [None, None],
+        },
     };
-    if let Some(t) = chars.next().and_then(jamo_t) {
-        let lvt = char::from_u32(lv + t).expect("a Hangul syllable");
-        if let Some(code) = encode_char(table, lvt) {
-            return Some((code, len + JAMO_LEN));
-        }
-    }
-    if len == first.len_utf8() {
-        // A syllable alone. `encode_prefix` finds it in the usual way.
-        return None;
-    }
-    let lv = char::from_u32(lv).expect("a Hangul syllable");
-    encode_char(table, lv).map(|code| (code, len))
+    let syllable = |value: u32| char::from_u32(value).expect("a Hangul syllable");
+    let with_t = chars
+        .next()
+        .and_then(jamo_t)
+        .map(|t| (syllable(lv + t), len + JAMO_LEN));
+    let without_t = (len != first.len_utf8()).then(|| (syllable(lv), len));
+    [with_t, without_t]
 }
 
 /// Finds the code for the longest mapping at the start of `rest`.
@@ -300,14 +332,32 @@ fn compose_hangul(table: &Table, rest: &str) -> Option<(u16, usize)> {
 /// point first. Thus the longest mapping wins. For example, in Mac OS
 /// Symbol, `®` with U+F87F after it is one byte. A `®` alone is a different
 /// byte.
+///
+/// A text can start with a Hangul syllable in decomposed jamo. Then the
+/// function also examines the texts that start with that syllable. For
+/// example, in Mac OS Korean, `운` with U+20DE after it is the code
+/// `0xAA41`. The same text with `운` as three jamo is also `0xAA41`.
 fn encode_prefix(table: &Table, rest: &str) -> Option<(u16, usize)> {
     let c = rest.chars().next()?;
-    let longest = seqs_from(table, c)
+    let direct = seqs_from(table, c)
         .iter()
         .filter(|(text, _)| rest.starts_with(text))
-        .max_by_key(|(text, _)| text.len());
-    if let Some((text, code)) = longest {
-        return Some((*code, text.len()));
+        .map(|(text, code)| (*code, text.len()));
+    let after_jamo = hangul_forms(rest)
+        .into_iter()
+        .flatten()
+        .flat_map(|(syllable, len)| {
+            seqs_from(table, syllable)
+                .iter()
+                .filter_map(move |(text, code)| {
+                    let marks = &text[syllable.len_utf8()..];
+                    rest[len..]
+                        .starts_with(marks)
+                        .then_some((*code, len + marks.len()))
+                })
+        });
+    if let Some(longest) = direct.chain(after_jamo).max_by_key(|(_, len)| *len) {
+        return Some(longest);
     }
     if let Some(found) = compose_hangul(table, rest) {
         return Some(found);
@@ -331,6 +381,21 @@ fn can_grow(table: &Table, rest: &str) -> bool {
             .iter()
             .any(|(text, _)| text.len() > rest.len() && text.starts_with(rest))
     {
+        return true;
+    }
+    // A syllable in decomposed jamo, and then the start of a text that
+    // starts with that syllable. Refer to `encode_prefix`.
+    let grows_after_jamo = hangul_forms(rest)
+        .into_iter()
+        .flatten()
+        .any(|(syllable, len)| {
+            let tail = &rest[len..];
+            seqs_from(table, syllable).iter().any(|(text, _)| {
+                let marks = &text[syllable.len_utf8()..];
+                marks.len() > tail.len() && marks.starts_with(tail)
+            })
+        });
+    if grows_after_jamo {
         return true;
     }
     // A leading consonant, a leading consonant and a vowel, or a syllable
@@ -373,6 +438,10 @@ pub(crate) struct EncodeState {
     /// The number of bytes of text before the current part, without
     /// `pending`.
     position: usize,
+    /// The last byte that the encoder wrote, if it is a one-byte code. A
+    /// code that joins with this byte has no correct encoding. Refer to
+    /// [`joins`].
+    before: Option<u8>,
 }
 
 impl EncodeState {
@@ -435,15 +504,21 @@ pub(crate) fn encode(
     };
     let mut out = Vec::with_capacity(input.len());
     let mut i = 0;
+    let mut before = state.before;
 
     while i < input.len() {
         let rest = &input[i..];
         if !last && can_grow(table, rest) {
             break;
         }
-        match encode_prefix(table, rest) {
+        // A code that joins with the byte before it decodes to different
+        // text. Thus the character has no code at this position.
+        let found = encode_prefix(table, rest)
+            .filter(|(code, _)| !before.is_some_and(|b| joins(table, b, first_byte(*code))));
+        match found {
             Some((code, consumed)) => {
                 push_code(&mut out, code);
+                before = u8::try_from(code).ok();
                 i += consumed;
             }
             None => {
@@ -465,8 +540,12 @@ pub(crate) fn encode(
                         // form.
                         out.extend_from_slice(u32::from(c).to_string().as_bytes());
                         out.push(b';');
+                        before = Some(b';');
                     }
-                    EncodeMode::Replace(byte) => out.push(byte),
+                    EncodeMode::Replace(byte) => {
+                        out.push(byte);
+                        before = Some(byte);
+                    }
                 }
                 i += c.len_utf8();
             }
@@ -478,6 +557,7 @@ pub(crate) fn encode(
     } else {
         state.pending = input[i..].to_string();
         state.position += i;
+        state.before = before;
     }
     Ok(out)
 }
