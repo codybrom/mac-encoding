@@ -28,6 +28,8 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   names, and the CoreFoundation names.
 - `remove_transcoding_hints`, which removes Apple's private use characters
   U+F860 to U+F87F from decoded text.
+- `tests/whatwg_cjk.rs`, which compares the CJK tables with the `Shift_JIS`,
+  `GBK`, `Big5`, and `EUC-KR` indexes of the standard.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 

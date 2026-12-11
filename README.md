@@ -137,16 +137,20 @@ The command `cargo test` runs from a new clone. Most of the tests read only
   the same as the result for all the input at one time.
 - `tests/names.rs` examines the names and the transcoding hints.
 
-Two test files also read the files in `data/`:
+Three test files also read the files in `data/`:
 
 - `tests/apple_conformance.rs` compares each table with its mapping file.
 - `tests/whatwg_conformance.rs` compares Mac OS Roman with the index file of
   the standard.
+- `tests/whatwg_cjk.rs` compares the CJK tables with the index files of
+  `Shift_JIS`, `GBK`, `Big5`, and `EUC-KR`. Apple's tables extend those
+  standards. Outside Apple's own ranges and variants, the tables differ in
+  only 34 codes. The test has the list of those codes.
 
 Each of these files has its own parser, and no parser uses the generator. If
 the generator or one parser has a fault, the two results disagree.
 
-These two files read the directory `data/`. Without it, they write a notice
+These three files read the directory `data/`. Without it, they write a notice
 and stop. To run them, download the mapping files first:
 
 ```sh

@@ -42,5 +42,10 @@ afce027def8db108de0607a76f1aae00787a4b2c7a44f68a359d9053c50a30bf  apple/TURKISH.
 5a121b8f45b0a32db3df63c79deba201cd22b2f7624f240c8e4ea1e45910bb04  apple/UKRAINE.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/UKRAINE.TXT
 238758a906d84ec9bd2c5934738768ea96a9c9f9b1a7465741720cdf3ca48391  apple/ReadMe.txt  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ReadMe.txt
 
-# WHATWG Encoding Standard index, used only to cross-check Mac OS Roman.
+# WHATWG Encoding Standard indexes. The tests compare them with the tables.
+# The generator does not read them.
 5e2b0aa162f3032cf6c96a119f59f698da80c16d58014080a6bd246d7ade3c38  whatwg/index-macintosh.txt  https://encoding.spec.whatwg.org/index-macintosh.txt
+08e24270c8e95d998c994c03f907e972480dc01f58743e078654cc466203c8ff  whatwg/index-big5.txt  https://encoding.spec.whatwg.org/index-big5.txt
+89af20dd867c84cefb710b1790229786cfef2bf11916361a210d81b90381e267  whatwg/index-euc-kr.txt  https://encoding.spec.whatwg.org/index-euc-kr.txt
+746b3c55f1a8ec4b90b451f384437a17fd37cd51cd668456a28071a758d10784  whatwg/index-gb18030.txt  https://encoding.spec.whatwg.org/index-gb18030.txt
+341dcde7e8b984e9c7bbf5ed75c8da7c6087d47083a1a2b3ed558bfd5bef9468  whatwg/index-jis0208.txt  https://encoding.spec.whatwg.org/index-jis0208.txt
