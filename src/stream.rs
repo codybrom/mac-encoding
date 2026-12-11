@@ -159,4 +159,18 @@ impl Encoder {
         codec::encode(self.encoding, &mut self.state, text, last, EncodeMode::Html)
             .expect("only the fatal mode gives an error")
     }
+
+    /// Encodes one part. A code point with no byte becomes `replacement`.
+    ///
+    /// Refer to [`Encoding::encode_with_replacement`].
+    ///
+    /// # Panics
+    ///
+    /// The function panics if [`Encoding::is_one_byte_code`] is false for
+    /// `replacement`.
+    pub fn encode_with_replacement(&mut self, text: &str, last: bool, replacement: u8) -> Vec<u8> {
+        let mode = EncodeMode::Replace(replacement);
+        codec::encode(self.encoding, &mut self.state, text, last, mode)
+            .expect("only the fatal mode gives an error")
+    }
 }

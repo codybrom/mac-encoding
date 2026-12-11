@@ -75,6 +75,31 @@ impl Encoding {
         }
     }
 
+    /// Tells you if `byte` alone is a complete code of this encoding.
+    ///
+    /// The byte must have a character, and no two-byte code can start with
+    /// it. Thus it decodes to the same text, and the bytes after it have no
+    /// effect. [`Self::encode_with_replacement`] accepts only such a byte. In
+    /// a CJK encoding, a lead byte is not a complete code. In a single-byte
+    /// encoding, a byte with no character is not a complete code.
+    ///
+    /// ```
+    /// use mac_encoding::{Encoding, ALL};
+    ///
+    /// assert!(Encoding::Roman.is_one_byte_code(b'?'));
+    /// // Mac OS Keyboard has no character for `?`.
+    /// assert!(!Encoding::Keyboard.is_one_byte_code(b'?'));
+    ///
+    /// // A replacement byte for each encoding: `?` if it can.
+    /// for encoding in ALL {
+    ///     let byte = (b'?'..=b'~').find(|&b| encoding.is_one_byte_code(b)).unwrap();
+    ///     assert_eq!(encoding.encode_with_replacement("\u{1F600}", byte), [byte]);
+    /// }
+    /// ```
+    pub fn is_one_byte_code(self, byte: u8) -> bool {
+        codec::is_one_byte_code(self.table(), byte)
+    }
+
     /// Gives the largest position that is not after `index` and that is not
     /// in a code.
     ///

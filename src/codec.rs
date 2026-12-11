@@ -93,6 +93,14 @@ pub(crate) fn step(table: &Table, byte: u8, next: Option<u8>, last: bool) -> Ste
     Step::Error(if takes_next { 2 } else { 1 })
 }
 
+/// Tells you if `byte` alone is a complete code: it has a one-byte mapping,
+/// and no two-byte code starts with it. Thus [`step`] gives `Text(_, 1)` for
+/// it, and the next byte has no effect.
+pub(crate) fn is_one_byte_code(table: &Table, byte: u8) -> bool {
+    table.dec1[usize::from(byte)] != UNMAPPED
+        && !table.dec2.is_some_and(|dec2| dec2.starts_code(byte))
+}
+
 /// What the decoder does with a code that has no mapping.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DecodeMode {
@@ -382,6 +390,8 @@ pub(crate) enum EncodeMode {
     /// The "html" error mode of section 4.1: write `&#`, then the value of
     /// the code point in base ten, then `;`.
     Html,
+    /// Write this byte. The standard does not have this mode.
+    Replace(u8),
 }
 
 /// Encodes one part of a stream. `mode` controls the code points with no
@@ -395,6 +405,13 @@ pub(crate) enum EncodeMode {
 ///
 /// After the last part, or after an error, `state` is in its start
 /// condition again.
+///
+/// # Panics
+///
+/// The function panics if the mode is [`EncodeMode::Replace`] and its byte
+/// is not a complete one-byte code. Refer to [`is_one_byte_code`]. A
+/// different byte gives bytes that do not decode, or bytes that join with the
+/// next code.
 pub(crate) fn encode(
     encoding: Encoding,
     state: &mut EncodeState,
@@ -403,6 +420,12 @@ pub(crate) fn encode(
     mode: EncodeMode,
 ) -> Result<Vec<u8>, EncodeError> {
     let table = encoding.table();
+    if let EncodeMode::Replace(byte) = mode {
+        assert!(
+            is_one_byte_code(table, byte),
+            "the replacement byte {byte:#04X} is not a one-byte code of {encoding}"
+        );
+    }
     let input: Cow<'_, str> = if state.pending.is_empty() {
         Cow::Borrowed(text)
     } else {
@@ -443,6 +466,7 @@ pub(crate) fn encode(
                         out.extend_from_slice(u32::from(c).to_string().as_bytes());
                         out.push(b';');
                     }
+                    EncodeMode::Replace(byte) => out.push(byte),
                 }
                 i += c.len_utf8();
             }

@@ -181,6 +181,28 @@ for each decomposed character found no code with different bytes.
 CoreFoundation does not encode 28 of the forms that this crate encodes, for
 example `=` with U+0338 for `≠`. Unicode makes these forms equivalent.
 
+## Characters with no code
+
+`Encoding::encode` gives an error for a character that the encoding does not
+have. `Encoding::encode_html` writes an HTML character reference, as the
+standard says. `Encoding::encode_with_replacement` writes a byte that you
+select:
+
+```rust
+use mac_encoding::Encoding;
+
+assert_eq!(Encoding::Roman.encode_with_replacement("a→b", b'?'), b"a?b");
+```
+
+The byte must be a complete one-byte code of the encoding. If not, the
+function panics. For example, in Mac OS Japanese, `0x88` is a lead byte, and
+it joins with the next byte. Mac OS Keyboard has no character for `?`.
+`Encoding::is_one_byte_code` tells you if a byte is permitted.
+
+Do not encode one character at a time. Some codes are for a sequence of code
+points, and the encoder finds a sequence only if it has all of it. If you
+have the text in parts, use an `Encoder`.
+
 ## Pascal strings and codes
 
 Resources and Finder data keep text as Pascal strings: a length byte, and
@@ -277,6 +299,8 @@ The command `cargo test` runs from a new clone. Most of the tests read only
 - `tests/script.rs` examines the script codes, the region codes, the font
   names, and the `TextEncoding` numbers. The expected values are from
   Apple's files.
+- `tests/replacement.rs` examines the replacement byte. For each byte of
+  each encoding, it compares `Encoding::is_one_byte_code` with the decoder.
 
 Three test files also read the files in `data/`:
 

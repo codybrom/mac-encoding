@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::Random;
+use common::{replacement_byte, Random};
 use mac_encoding::{Decoder, Encoder, Encoding};
 
 /// Gives random bytes. Half of them are lead bytes or high bytes. Thus the
@@ -133,6 +133,19 @@ fn encode_html_in_parts(encoding: Encoding, parts: &[&str]) -> Vec<u8> {
     out
 }
 
+fn encode_with_replacement_in_parts(encoding: Encoding, parts: &[&str]) -> Vec<u8> {
+    let mut encoder = Encoder::new(encoding);
+    let mut out = Vec::new();
+    for (n, part) in parts.iter().enumerate() {
+        out.extend(encoder.encode_with_replacement(
+            part,
+            n + 1 == parts.len(),
+            replacement_byte(encoding),
+        ));
+    }
+    out
+}
+
 #[test]
 fn decoding_in_parts_gives_the_same_result() {
     let mut random = Random(0x9E37_79B9_7F4A_7C15);
@@ -190,6 +203,11 @@ fn encoding_in_parts_gives_the_same_result() {
                 encoding.encode_html(&text),
                 "{encoding}: {text:?} in parts {parts:?}"
             );
+            assert_eq!(
+                encode_with_replacement_in_parts(encoding, &parts),
+                encoding.encode_with_replacement(&text, replacement_byte(encoding)),
+                "{encoding}: {text:?} in parts {parts:?}"
+            );
         }
     }
 }
@@ -205,6 +223,11 @@ fn encoding_one_character_at_a_time_gives_the_same_result() {
             assert_eq!(
                 encode_html_in_parts(encoding, &parts),
                 encoding.encode_html(&text),
+                "{encoding}: {text:?}"
+            );
+            assert_eq!(
+                encode_with_replacement_in_parts(encoding, &parts),
+                encoding.encode_with_replacement(&text, replacement_byte(encoding)),
                 "{encoding}: {text:?}"
             );
         }

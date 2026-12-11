@@ -33,6 +33,13 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   .Keyboard.
 - `Encoding::text_encoding` and `Encoding::from_text_encoding`, for Apple's
   `TextEncoding` numbers. CoreFoundation uses the same numbers.
+- `Encoding::encode_with_replacement` and `Encoder::encode_with_replacement`,
+  which write a byte that you select for a character with no code. The byte
+  must be a complete one-byte code of the encoding. If not, the functions
+  panic. A lead byte or a byte with no character gives bytes that do not
+  decode correctly.
+- `Encoding::is_one_byte_code`, which tells you if a byte is a complete
+  one-byte code. Use it to select a byte for `encode_with_replacement`.
 - Seven old variants from before the euro sign: `RomanCurrencySign`,
   `CroatianCurrencySign`, `IcelandicCurrencySign`, `RomanianCurrencySign`,
   `CyrillicCurrencySign`, `UkrainianCurrencySign`, and `GreekNoEuroSign`.

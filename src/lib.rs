@@ -232,6 +232,17 @@
 //! assert_eq!(Encoding::Turkish.text_encoding(), 35);
 //! ```
 //!
+//! # Characters with no code
+//!
+//! An encoding does not have a code for each Unicode character. The encode
+//! functions have three ways to process such a character:
+//!
+//! - [`Encoding::encode`] gives an [`EncodeError`].
+//! - [`Encoding::encode_html`] writes an HTML character reference, for
+//!   example `&#8594;`. The standard gives this rule.
+//! - [`Encoding::encode_with_replacement`] writes a byte that you select,
+//!   for example `?`. Classic Mac OS software often did this.
+//!
 //! # Pascal strings and codes
 //!
 //! Resources and Finder data keep text as Pascal strings: a length byte,
@@ -567,6 +578,36 @@ impl Encoding {
     pub fn encode_html(self, text: &str) -> Vec<u8> {
         let mut state = codec::EncodeState::default();
         codec::encode(self, &mut state, text, true, codec::EncodeMode::Html)
+            .expect("only the fatal mode gives an error")
+    }
+
+    /// Encodes `text`. A code point with no byte becomes `replacement`.
+    ///
+    /// The standard does not have this mode. Classic Mac OS software often
+    /// wrote `?` for a character that the encoding does not have. Use this
+    /// function when a changed character is permitted, for example to make
+    /// a file name or a resource name. Use [`Self::encode`] if a changed
+    /// character is not permitted.
+    ///
+    /// Do not encode one character at a time to get this result. Some codes
+    /// are for a sequence of code points. Each call examines only its own
+    /// text. Thus the encoder cannot find a sequence that is in two calls.
+    ///
+    /// ```
+    /// # use mac_encoding::Encoding;
+    /// assert_eq!(Encoding::Roman.encode_with_replacement("a→b", b'?'), b"a?b");
+    /// ```
+    ///
+    /// # Panics
+    ///
+    /// The function panics if [`Self::is_one_byte_code`] is false for
+    /// `replacement`. For example, in Mac OS Japanese, `0x88` is a lead byte.
+    /// Such a byte joins with the next byte, or it does not decode. Mac OS
+    /// Keyboard has no character for `?`.
+    pub fn encode_with_replacement(self, text: &str, replacement: u8) -> Vec<u8> {
+        let mut state = codec::EncodeState::default();
+        let mode = codec::EncodeMode::Replace(replacement);
+        codec::encode(self, &mut state, text, true, mode)
             .expect("only the fatal mode gives an error")
     }
 
