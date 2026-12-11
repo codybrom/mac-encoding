@@ -119,6 +119,24 @@
 //! give no rule for a user-defined range. Thus a user-defined code in those
 //! encodings gives an error.
 //!
+//! # Streams
+//!
+//! [`Encoding::decode`] and [`Encoding::encode`] must have all the input at
+//! one time. If you have the input in parts, for example from a file that you
+//! read in blocks, use a [`Decoder`] or an [`Encoder`]. A part can stop in a
+//! two-byte code or in a sequence of code points. The decoder and the
+//! encoder keep that part of the input until the next call. Thus the result
+//! is the same as the result for all the input at one time.
+//!
+//! ```
+//! use mac_encoding::Encoding;
+//!
+//! let mut decoder = Encoding::Roman.new_decoder();
+//! let mut text = decoder.decode(b"CO", false);
+//! text += &decoder.decode(b"DE", true);
+//! assert_eq!(text, "CODE");
+//! ```
+//!
 //! # This crate does not use `std`
 //!
 //! The crate is `no_std` and uses `alloc` for [`String`] and [`Vec`]. It has
@@ -142,9 +160,11 @@ extern crate std;
 mod codec;
 mod error;
 pub mod macroman;
+mod stream;
 mod tables;
 
 pub use error::{DecodeError, EncodeError};
+pub use stream::{Decoder, Encoder};
 pub use tables::{Encoding, ALL};
 
 use alloc::string::String;
@@ -188,6 +208,8 @@ pub(crate) struct Table {
     dec1: &'static [u16; 256],
     /// The two-byte codes. `None` if the encoding has no two-byte codes.
     dec2: Option<&'static Dec2>,
+    /// The length in bytes of the longest text in [`Self::seqs`], or 0.
+    seq_max: usize,
     /// The texts with more than one code point, in text sequence, and the
     /// code for each text. The decoder and the encoder both use this list.
     seqs: &'static [(&'static str, u16)],
@@ -334,7 +356,8 @@ impl Encoding {
     /// This is the "replacement" error mode in the standard. If
     /// [`Self::defines_every_byte`] is true, no byte becomes U+FFFD.
     pub fn decode(self, bytes: &[u8]) -> String {
-        codec::decode(self, bytes, codec::DecodeMode::Replace)
+        let mut state = codec::DecodeState::default();
+        codec::decode(self, &mut state, bytes, true, codec::DecodeMode::Replace)
             .expect("only the fatal mode gives an error")
     }
 
@@ -343,7 +366,8 @@ impl Encoding {
     /// This is the "fatal" error mode in the standard. If a two-byte code has
     /// no mapping, the error gives its lead byte.
     pub fn decode_strict(self, bytes: &[u8]) -> Result<String, DecodeError> {
-        codec::decode(self, bytes, codec::DecodeMode::Fatal)
+        let mut state = codec::DecodeState::default();
+        codec::decode(self, &mut state, bytes, true, codec::DecodeMode::Fatal)
     }
 
     /// Encodes `text`. The first code point with no byte gives an error.
@@ -352,7 +376,8 @@ impl Encoding {
     /// resource data. A type code of four characters must give four bytes. If
     /// the encoder replaces a character, you find the wrong resource.
     pub fn encode(self, text: &str) -> Result<Vec<u8>, EncodeError> {
-        codec::encode(self, text, codec::EncodeMode::Fatal)
+        let mut state = codec::EncodeState::default();
+        codec::encode(self, &mut state, text, true, codec::EncodeMode::Fatal)
     }
 
     /// Encodes `text`. A code point with no byte becomes `&#NNN;`.
@@ -363,8 +388,19 @@ impl Encoding {
     /// contains the same characters. Use [`Self::encode`] for all data that
     /// is not form data.
     pub fn encode_html(self, text: &str) -> Vec<u8> {
-        codec::encode(self, text, codec::EncodeMode::Html)
+        let mut state = codec::EncodeState::default();
+        codec::encode(self, &mut state, text, true, codec::EncodeMode::Html)
             .expect("only the fatal mode gives an error")
+    }
+
+    /// Makes a [`Decoder`] for input in more than one part.
+    pub fn new_decoder(self) -> Decoder {
+        Decoder::new(self)
+    }
+
+    /// Makes an [`Encoder`] for input in more than one part.
+    pub fn new_encoder(self) -> Encoder {
+        Encoder::new(self)
     }
 }
 

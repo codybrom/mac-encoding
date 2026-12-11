@@ -26,6 +26,8 @@ pub struct EncodeError {
     /// The first code point with no mapping.
     pub code_point: char,
     /// The position of [`Self::code_point`] in the text, counted in bytes.
+    /// For an [`crate::Encoder`], the position is in all the text from the
+    /// start of the stream.
     pub index: usize,
 }
 
@@ -58,7 +60,9 @@ pub struct DecodeError {
     /// The first byte with no mapping. If a two-byte code has no mapping,
     /// this is its lead byte.
     pub byte: u8,
-    /// The position of [`Self::byte`] in the bytes.
+    /// The position of [`Self::byte`] in the bytes. For a
+    /// [`crate::Decoder`], the position is in all the bytes from the start
+    /// of the stream.
     pub index: usize,
     /// The number of bytes in the error: 1 or 2.
     ///

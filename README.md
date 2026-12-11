@@ -47,6 +47,23 @@ encodings, turn the feature off:
 mac-encoding = { version = "0.1", default-features = false }
 ```
 
+## Input in parts
+
+`Encoding::decode` and `Encoding::encode` must have all the input at one
+time. If you read a file in blocks, use a `Decoder` or an `Encoder`. A block
+can stop in a two-byte code. The decoder keeps that byte until the next
+block. Thus the result is the same as the result for all the input at one
+time.
+
+```rust
+use mac_encoding::Encoding;
+
+let mut decoder = Encoding::Roman.new_decoder();
+let mut text = decoder.decode(b"CO", false);
+text += &decoder.decode(b"DE", true);
+assert_eq!(text, "CODE");
+```
+
 ## The source of the tables
 
 **This repository does not contain the mapping files.** Apple's published
@@ -99,6 +116,9 @@ The command `cargo test` runs from a new clone. Most of the tests read only
 
 - `tests/cjk.rs` examines the lead bytes, the errors, and the user-defined
   range of the CJK encodings.
+- `tests/stream.rs` makes random input with a fixed start value. It divides
+  the input into parts at random positions. The result for the parts must be
+  the same as the result for all the input at one time.
 
 Two test files also read the files in `data/`:
 

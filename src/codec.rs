@@ -9,7 +9,13 @@
 //! The standard does not have the four CJK encodings. For their lead bytes,
 //! the decoder uses the error rule of the multi-byte decoders in the
 //! standard. Refer to [`step`].
+//!
+//! Each loop operates on one part of a stream. The one-shot functions in
+//! [`crate::Encoding`] give all the input as one part. [`crate::Decoder`]
+//! and [`crate::Encoder`] give the input in more than one part. Thus the two
+//! interfaces use the same code, and they give the same result.
 
+use alloc::borrow::Cow;
 use alloc::string::{String, ToString as _};
 use alloc::vec::Vec;
 
@@ -34,11 +40,15 @@ enum Step {
     Text(u16, usize),
     /// No mapping. The value is the number of bytes in the error.
     Error(usize),
+    /// The byte can start a two-byte code, but the input stops after it. The
+    /// decoder must keep the byte until the next part of the stream.
+    Wait,
 }
 
 /// Decodes the code that starts with `byte`.
 ///
-/// `next` is the byte after `byte`, if the input has one.
+/// `next` is the byte after `byte`, if the input has one. `last` is true if
+/// no more input comes after this input.
 ///
 /// This function does not do step 2 of section 9.1. That step says "if byte
 /// is an ASCII byte, then return a code point whose value is byte". Mac OS
@@ -56,12 +66,18 @@ enum Step {
 /// of the Shift_JIS, Big5, and EUC-KR decoders in the standard. If the next
 /// byte is an ASCII byte, the decoder reads it again as a new code. If not,
 /// the next byte is part of the error.
-fn step(table: &Table, byte: u8, next: Option<u8>) -> Step {
+fn step(table: &Table, byte: u8, next: Option<u8>, last: bool) -> Step {
     let dec2 = table.dec2.filter(|dec2| dec2.starts_code(byte));
-    if let (Some(dec2), Some(trail)) = (dec2, next) {
-        let value = dec2.get(byte, trail);
-        if value != UNMAPPED {
-            return Step::Text(value, 2);
+    if let Some(dec2) = dec2 {
+        match next {
+            Some(trail) => {
+                let value = dec2.get(byte, trail);
+                if value != UNMAPPED {
+                    return Step::Text(value, 2);
+                }
+            }
+            None if !last => return Step::Wait,
+            None => {}
         }
     }
 
@@ -86,34 +102,77 @@ pub(crate) enum DecodeMode {
     Fatal,
 }
 
-/// Decodes `bytes`. `mode` controls the codes with no mapping.
+/// The condition of a decoder between two parts of a stream.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct DecodeState {
+    /// A byte from the end of the last part that can start a two-byte code.
+    pending: Option<u8>,
+    /// The number of bytes before the current part, without `pending`.
+    position: usize,
+}
+
+impl DecodeState {
+    /// Tells you if the decoder keeps a byte.
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.pending.is_some()
+    }
+}
+
+/// Decodes one part of a stream. `mode` controls the codes with no mapping.
+///
+/// After the last part, or after an error, `state` is in its start
+/// condition again.
 pub(crate) fn decode(
     encoding: Encoding,
+    state: &mut DecodeState,
     bytes: &[u8],
+    last: bool,
     mode: DecodeMode,
 ) -> Result<String, DecodeError> {
     let table = encoding.table();
-    let mut out = String::with_capacity(bytes.len());
+    let mut out = String::with_capacity(bytes.len() + 1);
+
+    // The input is the byte that the state keeps, and then `bytes`.
+    let first = state.pending.take();
+    let at = |i: usize| match first {
+        Some(byte) if i == 0 => Some(byte),
+        Some(_) => bytes.get(i - 1).copied(),
+        None => bytes.get(i).copied(),
+    };
+
     let mut i = 0;
-    while let Some(&byte) = bytes.get(i) {
-        match step(table, byte, bytes.get(i + 1).copied()) {
+    while let Some(byte) = at(i) {
+        match step(table, byte, at(i + 1), last) {
             Step::Text(value, len) => {
                 push_value(&mut out, table, value);
                 i += len;
             }
             Step::Error(len) => {
                 if mode == DecodeMode::Fatal {
-                    return Err(DecodeError {
+                    let error = DecodeError {
                         encoding,
                         byte,
-                        index: i,
+                        index: state.position + i,
                         len,
-                    });
+                    };
+                    *state = DecodeState::default();
+                    return Err(error);
                 }
                 out.push(REPLACEMENT);
                 i += len;
             }
+            Step::Wait => {
+                // Only the last byte of the input can wait, because `step`
+                // gives `Wait` only if there is no next byte.
+                state.pending = Some(byte);
+                break;
+            }
         }
+    }
+
+    state.position += i;
+    if last {
+        *state = DecodeState::default();
     }
     Ok(out)
 }
@@ -151,11 +210,44 @@ fn encode_prefix(table: &Table, rest: &str) -> Option<(u16, usize)> {
         .map(|i| (table.enc1[i].1, c.len_utf8()))
 }
 
+/// Tells you if `rest` can be the start of a longer sequence.
+///
+/// If the input stops in a sequence, the encoder cannot know the longest
+/// match before the next part. For example, in Mac OS Korean, `0` is byte
+/// `0x30`. But `0` with U+20DE after it is the code `0xA541`.
+fn can_grow(table: &Table, rest: &str) -> bool {
+    if rest.len() >= table.seq_max {
+        return false;
+    }
+    let start = table.seqs.partition_point(|(text, _)| *text < rest);
+    table.seqs[start..]
+        .iter()
+        .take_while(|(text, _)| text.starts_with(rest))
+        .any(|(text, _)| text.len() > rest.len())
+}
+
 /// Writes a code: one byte, or a lead byte and a trail byte.
 fn push_code(out: &mut Vec<u8>, code: u16) {
     match u8::try_from(code) {
         Ok(byte) => out.push(byte),
         Err(_) => out.extend_from_slice(&code.to_be_bytes()),
+    }
+}
+
+/// The condition of an encoder between two parts of a stream.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct EncodeState {
+    /// Text from the end of the last part that can start a sequence.
+    pending: String,
+    /// The number of bytes of text before the current part, without
+    /// `pending`.
+    position: usize,
+}
+
+impl EncodeState {
+    /// Tells you if the encoder keeps text.
+    pub(crate) fn is_waiting(&self) -> bool {
+        !self.pending.is_empty()
     }
 }
 
@@ -169,24 +261,40 @@ pub(crate) enum EncodeMode {
     Html,
 }
 
-/// Encodes `text`. `mode` controls the code points with no code.
+/// Encodes one part of a stream. `mode` controls the code points with no
+/// code.
 ///
 /// This function does not do step 2 of section 9.2. The cause is the same as
 /// for [`step`] and step 2 of the decoder.
 ///
 /// If more than one code gives the same text, the lowest code wins. Refer to
 /// [`Encoding::decode_is_lossy`] for the encodings with this condition.
+///
+/// After the last part, or after an error, `state` is in its start
+/// condition again.
 pub(crate) fn encode(
     encoding: Encoding,
+    state: &mut EncodeState,
     text: &str,
+    last: bool,
     mode: EncodeMode,
 ) -> Result<Vec<u8>, EncodeError> {
     let table = encoding.table();
-    let mut out = Vec::with_capacity(text.len());
+    let input: Cow<'_, str> = if state.pending.is_empty() {
+        Cow::Borrowed(text)
+    } else {
+        let mut joined = core::mem::take(&mut state.pending);
+        joined.push_str(text);
+        Cow::Owned(joined)
+    };
+    let mut out = Vec::with_capacity(input.len());
     let mut i = 0;
 
-    while i < text.len() {
-        let rest = &text[i..];
+    while i < input.len() {
+        let rest = &input[i..];
+        if !last && can_grow(table, rest) {
+            break;
+        }
         match encode_prefix(table, rest) {
             Some((code, consumed)) => {
                 push_code(&mut out, code);
@@ -197,11 +305,13 @@ pub(crate) fn encode(
                 match mode {
                     EncodeMode::Fatal => {
                         // Step 4 of section 9.2: return error with codePoint.
-                        return Err(EncodeError {
+                        let error = EncodeError {
                             encoding,
                             code_point: c,
-                            index: i,
-                        });
+                            index: state.position + i,
+                        };
+                        *state = EncodeState::default();
+                        return Err(error);
                     }
                     EncodeMode::Html => {
                         out.extend_from_slice(b"&#");
@@ -216,5 +326,11 @@ pub(crate) fn encode(
         }
     }
 
+    if last {
+        *state = EncodeState::default();
+    } else {
+        state.pending = input[i..].to_string();
+        state.position += i;
+    }
     Ok(out)
 }

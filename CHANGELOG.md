@@ -18,7 +18,12 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   It maps to U+E000 to U+E98B, as the notes in `JAPANESE.TXT` say.
 - The feature `cjk`, on by default. It controls the four CJK tables, which
   add approximately 310 KB to a program.
+- `Decoder` and `Encoder`, with `Encoding::new_decoder` and
+  `Encoding::new_encoder`, for input in more than one part. A part can stop in
+  a two-byte code or in a sequence of code points.
 - `DecodeError::len`, the number of bytes in the error: 1 or 2.
+- `tests/stream.rs`, which compares the results for random input in parts
+  with the results for all the input at one time.
 
 ### Changed
 

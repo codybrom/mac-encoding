@@ -343,6 +343,8 @@ struct BuiltTable {
     /// The texts with more than one code point, in text sequence, and the
     /// code of each.
     seqs: Vec<(String, u16)>,
+    /// The length in bytes of the longest text in `seqs`, or 0.
+    seq_max: usize,
     /// The code point, the code, and the text of each mapping with one code
     /// point, in code point sequence.
     enc1: Vec<(u16, u16, String)>,
@@ -466,6 +468,10 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
         }
     };
 
+    // An `Encoder` for input in parts keeps text that can start a longer
+    // sequence. For this, it must know the length of the longest sequence.
+    let seq_max = seqs.iter().map(|(text, _)| text.len()).max().unwrap_or(0);
+
     // A mapping with one code point goes into a list for a binary search.
     let enc1: Vec<(u16, u16, String)> = enc
         .iter()
@@ -547,6 +553,7 @@ fn build_table(spec: &Spec, mut mappings: Vec<Mapping>) -> BuiltTable {
             .map(|text| (value(text), text.clone()))
             .collect(),
         seqs,
+        seq_max,
         enc1,
         grid,
     }
@@ -591,6 +598,7 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
         out.push_str("    dec2: None,\n");
     }
 
+    writeln!(out, "    seq_max: {},", table.seq_max).unwrap();
     out.push_str("    seqs: &[\n");
     for (text, code) in &table.seqs {
         writeln!(out, "        ({text:?}, 0x{code:02X}),").unwrap();

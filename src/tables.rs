@@ -277,6 +277,7 @@ pub(crate) static ARABIC: Table = Table {
         0x06D2, // 0xFF 'ے'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -779,6 +780,7 @@ pub(crate) static CELTIC: Table = Table {
         0x1E83, // 0xFF 'ẃ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -1307,6 +1309,7 @@ pub(crate) static CENTEURO: Table = Table {
         0x02C7, // 0xFF 'ˇ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -1836,6 +1839,7 @@ pub(crate) static CHINSIMP: Table = Table {
         0x2026, // 0xFF '…'
     ],
     dec2: Some(&CHINSIMP_DEC2),
+    seq_max: 6,
     seqs: &[
         ("ü\u{f87f}", 0x80),
         ("⋯\u{f87e}", 0xA6F3),
@@ -10426,6 +10430,7 @@ pub(crate) static CHINTRAD: Table = Table {
         0x2026, // 0xFF '…'
     ],
     dec2: Some(&CHINTRAD_DEC2),
+    seq_max: 6,
     seqs: &[
         ("\\\u{f87f}", 0x80),
         ("‾\u{f87c}", 0xA1C3),
@@ -25548,6 +25553,7 @@ pub(crate) static CROATIAN: Table = Table {
         0x02C7, // 0xFF 'ˇ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -26076,6 +26082,7 @@ pub(crate) static CYRILLIC: Table = Table {
         0x20AC, // 0xFF '€'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -26604,6 +26611,7 @@ pub(crate) static DEVANAGA: Table = Table {
         0xDFFF, // 0xFF no mapping
     ],
     dec2: Some(&DEVANAGA_DEC2),
+    seq_max: 6,
     seqs: &[("\u{94d}\u{200c}", 0xE8E8), ("\u{94d}\u{200d}", 0xE8E9)],
     enc1: &[
         (0x0000, 0x00),   // '\0'
@@ -27154,6 +27162,7 @@ pub(crate) static DINGBATS: Table = Table {
         0xDFFF, // 0xFF no mapping
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -27661,6 +27670,7 @@ pub(crate) static FARSI: Table = Table {
         0x06D2, // 0xFF 'ے'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -28163,6 +28173,7 @@ pub(crate) static GAELIC: Table = Table {
         0x1E83, // 0xFF 'ẃ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -28691,6 +28702,7 @@ pub(crate) static GREEK: Table = Table {
         0x00AD, // 0xFF '\u{ad}'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -29219,6 +29231,7 @@ pub(crate) static GUJARATI: Table = Table {
         0xDFFF, // 0xFF no mapping
     ],
     dec2: Some(&GUJARATI_DEC2),
+    seq_max: 6,
     seqs: &[("\u{acd}\u{200c}", 0xE8E8), ("\u{acd}\u{200d}", 0xE8E9)],
     enc1: &[
         (0x0000, 0x00),   // '\0'
@@ -29745,6 +29758,7 @@ pub(crate) static GURMUKHI: Table = Table {
         0xDFFF, // 0xFF no mapping
     ],
     dec2: Some(&GURMUKHI_DEC2),
+    seq_max: 9,
     seqs: &[
         ("\u{a4d}\u{200c}", 0xE8E8),
         ("\u{a4d}\u{200d}", 0xE8E9),
@@ -30259,6 +30273,7 @@ pub(crate) static HEBREW: Table = Table {
         0x007C, // 0xFF '|'
     ],
     dec2: None,
+    seq_max: 7,
     seqs: &[
         ("\u{5b8}\u{f87f}", 0xDE),
         ("ײ\u{5b7}", 0x81),
@@ -30752,6 +30767,7 @@ pub(crate) static ICELAND: Table = Table {
         0x02C7, // 0xFF 'ˇ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -31280,6 +31296,7 @@ pub(crate) static INUIT: Table = Table {
         0x0142, // 0xFF 'ł'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -31809,6 +31826,7 @@ pub(crate) static JAPANESE: Table = Table {
         0xD803, // 0xFF "…\u{f87f}"
     ],
     dec2: Some(&JAPANESE_DEC2),
+    seq_max: 15,
     seqs: &[
         ("‐\u{f87e}", 0xEB5D),
         ("‖\u{f87e}", 0xEB61),
@@ -42722,6 +42740,7 @@ pub(crate) static KEYBOARD: Table = Table {
         0xDFFF, // 0xFF no mapping
     ],
     dec2: None,
+    seq_max: 6,
     seqs: &[
         ("?\u{20dd}", 0x67),
         ("❘\u{20dd}", 0x6E),
@@ -43075,6 +43094,7 @@ pub(crate) static KOREAN: Table = Table {
         0xD858, // 0xFF "…\u{f87f}"
     ],
     dec2: Some(&KOREAN_DEC2),
+    seq_max: 15,
     seqs: &[
         ("!\u{f877}", 0xA18A),
         ("!\u{f87f}", 0xADB0),
@@ -54120,6 +54140,7 @@ pub(crate) static ROMAN: Table = Table {
         0x02C7, // 0xFF 'ˇ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -54648,6 +54669,7 @@ pub(crate) static ROMANIAN: Table = Table {
         0x02C7, // 0xFF 'ˇ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
@@ -55176,6 +55198,7 @@ pub(crate) static SYMBOL: Table = Table {
         0xDFFF, // 0xFF no mapping
     ],
     dec2: None,
+    seq_max: 6,
     seqs: &[
         ("©\u{f87f}", 0xE3),
         ("®\u{f87f}", 0xE2),
@@ -55672,6 +55695,7 @@ pub(crate) static THAI: Table = Table {
         0xDFFF, // 0xFF no mapping
     ],
     dec2: None,
+    seq_max: 6,
     seqs: &[
         ("\u{e31}\u{f874}", 0x92),
         ("\u{e34}\u{f874}", 0x94),
@@ -56195,6 +56219,7 @@ pub(crate) static TURKISH: Table = Table {
         0x02C7, // 0xFF 'ˇ'
     ],
     dec2: None,
+    seq_max: 0,
     seqs: &[],
     enc1: &[
         (0x0000, 0x00), // '\0'
