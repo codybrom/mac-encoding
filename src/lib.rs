@@ -137,6 +137,13 @@
 //! assert_eq!(text, "CODE");
 //! ```
 //!
+//! # Names
+//!
+//! [`Encoding::from_label`] knows only the labels in the standard. Apple's
+//! software writes other names, for example `x-mac-japanese`.
+//! [`Encoding::from_name`] also knows those names. Refer to
+//! [`Encoding::charset_name`].
+//!
 //! # This crate does not use `std`
 //!
 //! The crate is `no_std` and uses `alloc` for [`String`] and [`Vec`]. It has
@@ -200,6 +207,8 @@ pub(crate) struct Table {
     apple_name: &'static str,
     whatwg_name: Option<&'static str>,
     labels: &'static [&'static str],
+    /// The charset name that Apple's CoreFoundation gives.
+    charset: Option<&'static str>,
     directional: bool,
     lossy: bool,
     /// True if all 256 bytes have a mapping.
@@ -281,6 +290,21 @@ impl Encoding {
         self.table().labels
     }
 
+    /// The charset name that Apple's software gives, if it has one.
+    ///
+    /// This is the name that `CFStringConvertEncodingToIANACharSetName` in
+    /// CoreFoundation gives, for example `x-mac-japanese`. Mac OS Roman is
+    /// `macintosh`. CoreFoundation has no name for Mac OS Keyboard. Thus the
+    /// result is `None` for that encoding.
+    ///
+    /// ```
+    /// # use mac_encoding::Encoding;
+    /// assert_eq!(Encoding::CentralEuropean.charset_name(), Some("x-mac-centraleurroman"));
+    /// ```
+    pub fn charset_name(self) -> Option<&'static str> {
+        self.table().charset
+    }
+
     /// Tells you if the table gives a direction to its mappings.
     ///
     /// The result is true for Mac OS Arabic, Farsi, and Hebrew. For these
@@ -340,15 +364,42 @@ impl Encoding {
     /// assert_eq!(Encoding::from_label("Mac OS Thai"), None);
     /// ```
     pub fn from_label(label: &str) -> Option<Self> {
-        // The standard removes the ASCII whitespace of the Infra standard:
-        // tab, new line, form feed, carriage return, and space. `str::trim`
-        // uses the Unicode property `White_Space`. That set also has
-        // vertical tab and no-break space. Thus this function does not use
-        // `str::trim`.
-        let label = label.trim_matches(|c| matches!(c, '\t' | '\n' | '\x0C' | '\r' | ' '));
+        let label = trim_ascii_whitespace(label);
         ALL.iter()
             .copied()
             .find(|e| e.labels().iter().any(|l| l.eq_ignore_ascii_case(label)))
+    }
+
+    /// Finds the encoding with this name, label, or identifier.
+    ///
+    /// The function knows four types of name: the labels in the standard,
+    /// [`Self::id`], [`Self::apple_name`], and [`Self::charset_name`]. It
+    /// removes the ASCII space characters at the start and at the end, as
+    /// [`Self::from_label`] does. A capital letter and a small letter are
+    /// equivalent. No two encodings have the same name.
+    ///
+    /// For a label in the standard, this function gives the same result as
+    /// [`Self::from_label`]. Use [`Self::from_label`] if you must obey the
+    /// standard, for example for the `charset` of a web page. A browser does
+    /// not know the other names.
+    ///
+    /// ```
+    /// # use mac_encoding::Encoding;
+    /// assert_eq!(Encoding::from_name("x-mac-turkish"), Some(Encoding::Turkish));
+    /// assert_eq!(Encoding::from_name("Mac OS Thai"), Some(Encoding::Thai));
+    /// assert_eq!(Encoding::from_name("MACINTOSH"), Some(Encoding::Roman));
+    /// assert_eq!(Encoding::from_name("x-mac-turkish"), Encoding::from_id("turkish"));
+    /// ```
+    pub fn from_name(name: &str) -> Option<Self> {
+        let name = trim_ascii_whitespace(name);
+        Self::from_label(name).or_else(|| {
+            ALL.iter().copied().find(|e| {
+                [Some(e.id()), Some(e.apple_name()), e.charset_name()]
+                    .into_iter()
+                    .flatten()
+                    .any(|n| n.eq_ignore_ascii_case(name))
+            })
+        })
     }
 
     /// Decodes `bytes`. A byte with no mapping becomes U+FFFD.
@@ -402,6 +453,16 @@ impl Encoding {
     pub fn new_encoder(self) -> Encoder {
         Encoder::new(self)
     }
+}
+
+/// Removes the ASCII space characters at the start and at the end.
+///
+/// The standard uses the ASCII whitespace of the Infra standard: tab, new
+/// line, form feed, carriage return, and space. `str::trim` uses the Unicode
+/// property `White_Space`. That set also has vertical tab and no-break
+/// space. Thus this crate does not use `str::trim`.
+fn trim_ascii_whitespace(text: &str) -> &str {
+    text.trim_matches(|c| matches!(c, '\t' | '\n' | '\x0C' | '\r' | ' '))
 }
 
 impl fmt::Display for Encoding {

@@ -22,6 +22,10 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `Encoding::new_encoder`, for input in more than one part. A part can stop in
   a two-byte code or in a sequence of code points.
 - `DecodeError::len`, the number of bytes in the error: 1 or 2.
+- `Encoding::charset_name`, the name that Apple's CoreFoundation gives, for
+  example `x-mac-japanese`.
+- `Encoding::from_name`, which knows the labels, the identifiers, Apple's
+  names, and the CoreFoundation names.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 

@@ -64,6 +64,22 @@ text += &decoder.decode(b"DE", true);
 assert_eq!(text, "CODE");
 ```
 
+## Names
+
+`Encoding::from_label` knows only the labels in the standard. Apple's software
+writes other names, for example `x-mac-japanese`. `Encoding::from_name` also
+knows those names, the identifiers, and Apple's names:
+
+```rust
+use mac_encoding::Encoding;
+
+assert_eq!(Encoding::from_name("x-mac-turkish"), Some(Encoding::Turkish));
+assert_eq!(Encoding::from_label("x-mac-turkish"), None);
+```
+
+`Encoding::charset_name` gives the name that Apple's CoreFoundation gives,
+for example `x-mac-centraleurroman`.
+
 ## The source of the tables
 
 **This repository does not contain the mapping files.** Apple's published
@@ -119,6 +135,7 @@ The command `cargo test` runs from a new clone. Most of the tests read only
 - `tests/stream.rs` makes random input with a fixed start value. It divides
   the input into parts at random positions. The result for the parts must be
   the same as the result for all the input at one time.
+- `tests/names.rs` examines the names.
 
 Two test files also read the files in `data/`:
 

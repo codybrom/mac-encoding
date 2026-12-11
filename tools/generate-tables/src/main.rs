@@ -100,6 +100,13 @@ struct Spec {
     /// True if the encoding maps the Shift-JIS user-defined range. Only Mac
     /// OS Japanese does this. Refer to [`user_defined`].
     user_defined: bool,
+    /// The charset name that Apple's CoreFoundation gives, for example
+    /// `x-mac-japanese`. `CFStringConvertEncodingToIANACharSetName` gives
+    /// this name. The source is `__CFCanonicalNameList` in
+    /// `CFStringEncodingDatabase.c`: CoreFoundation writes `x-mac-` and then
+    /// the name from that list. Mac OS Roman is `macintosh`. CoreFoundation
+    /// has no name for Mac OS Keyboard.
+    charset: Option<&'static str>,
 }
 
 /// The encodings to write, in Apple's sequence.
@@ -114,12 +121,22 @@ struct Spec {
 /// The lead ranges come from the section "Notes on Mac OS ..." in each CJK
 /// mapping file.
 const ENCODINGS: &[Spec] = &[
-    spec("ARABIC", "Arabic", "Mac OS Arabic"),
-    spec("CELTIC", "Celtic", "Mac OS Celtic"),
-    spec("CENTEURO", "CentralEuropean", "Mac OS Central European"),
+    spec("ARABIC", "Arabic", "Mac OS Arabic", Some("x-mac-arabic")),
+    spec("CELTIC", "Celtic", "Mac OS Celtic", Some("x-mac-celtic")),
+    spec(
+        "CENTEURO",
+        "CentralEuropean",
+        "Mac OS Central European",
+        Some("x-mac-centraleurroman"),
+    ),
     Spec {
         leads: &[(0xA1, 0xFC)],
-        ..spec("CHINSIMP", "ChineseSimplified", "Mac OS Chinese Simplified")
+        ..spec(
+            "CHINSIMP",
+            "ChineseSimplified",
+            "Mac OS Chinese Simplified",
+            Some("x-mac-simp-chinese"),
+        )
     },
     Spec {
         leads: &[(0xA1, 0xFC)],
@@ -127,51 +144,108 @@ const ENCODINGS: &[Spec] = &[
             "CHINTRAD",
             "ChineseTraditional",
             "Mac OS Chinese Traditional",
+            Some("x-mac-trad-chinese"),
         )
     },
-    spec("CROATIAN", "Croatian", "Mac OS Croatian"),
+    spec(
+        "CROATIAN",
+        "Croatian",
+        "Mac OS Croatian",
+        Some("x-mac-croatian"),
+    ),
     Spec {
         whatwg_name: Some("x-mac-cyrillic"),
         labels: &["x-mac-cyrillic", "x-mac-ukrainian"],
-        ..spec("CYRILLIC", "Cyrillic", "Mac OS Cyrillic")
+        ..spec(
+            "CYRILLIC",
+            "Cyrillic",
+            "Mac OS Cyrillic",
+            Some("x-mac-cyrillic"),
+        )
     },
-    spec("DEVANAGA", "Devanagari", "Mac OS Devanagari"),
-    spec("DINGBATS", "Dingbats", "Mac OS Dingbats"),
-    spec("FARSI", "Farsi", "Mac OS Farsi"),
-    spec("GAELIC", "Gaelic", "Mac OS Gaelic"),
-    spec("GREEK", "Greek", "Mac OS Greek"),
-    spec("GUJARATI", "Gujarati", "Mac OS Gujarati"),
-    spec("GURMUKHI", "Gurmukhi", "Mac OS Gurmukhi"),
-    spec("HEBREW", "Hebrew", "Mac OS Hebrew"),
-    spec("ICELAND", "Icelandic", "Mac OS Icelandic"),
-    spec("INUIT", "Inuit", "Mac OS Inuit"),
+    spec(
+        "DEVANAGA",
+        "Devanagari",
+        "Mac OS Devanagari",
+        Some("x-mac-devanagari"),
+    ),
+    spec(
+        "DINGBATS",
+        "Dingbats",
+        "Mac OS Dingbats",
+        Some("x-mac-dingbats"),
+    ),
+    spec("FARSI", "Farsi", "Mac OS Farsi", Some("x-mac-farsi")),
+    spec("GAELIC", "Gaelic", "Mac OS Gaelic", Some("x-mac-gaelic")),
+    spec("GREEK", "Greek", "Mac OS Greek", Some("x-mac-greek")),
+    spec(
+        "GUJARATI",
+        "Gujarati",
+        "Mac OS Gujarati",
+        Some("x-mac-gujarati"),
+    ),
+    spec(
+        "GURMUKHI",
+        "Gurmukhi",
+        "Mac OS Gurmukhi",
+        Some("x-mac-gurmukhi"),
+    ),
+    spec("HEBREW", "Hebrew", "Mac OS Hebrew", Some("x-mac-hebrew")),
+    spec(
+        "ICELAND",
+        "Icelandic",
+        "Mac OS Icelandic",
+        Some("x-mac-icelandic"),
+    ),
+    spec("INUIT", "Inuit", "Mac OS Inuit", Some("x-mac-inuit")),
     Spec {
         leads: &[(0x81, 0x9F), (0xE0, 0xFC)],
         user_defined: true,
-        ..spec("JAPANESE", "Japanese", "Mac OS Japanese")
+        ..spec(
+            "JAPANESE",
+            "Japanese",
+            "Mac OS Japanese",
+            Some("x-mac-japanese"),
+        )
     },
-    spec("KEYBOARD", "Keyboard", "Mac OS Keyboard"),
+    spec("KEYBOARD", "Keyboard", "Mac OS Keyboard", None),
     Spec {
         leads: &[(0xA1, 0xFE)],
-        ..spec("KOREAN", "Korean", "Mac OS Korean")
+        ..spec("KOREAN", "Korean", "Mac OS Korean", Some("x-mac-korean"))
     },
     Spec {
         whatwg_name: Some("macintosh"),
         labels: &["csmacintosh", "mac", "macintosh", "x-mac-roman"],
-        ..spec("ROMAN", "Roman", "Mac OS Roman")
+        ..spec("ROMAN", "Roman", "Mac OS Roman", Some("macintosh"))
     },
-    spec("ROMANIAN", "Romanian", "Mac OS Romanian"),
-    spec("SYMBOL", "Symbol", "Mac OS Symbol"),
-    spec("THAI", "Thai", "Mac OS Thai"),
-    spec("TURKISH", "Turkish", "Mac OS Turkish"),
+    spec(
+        "ROMANIAN",
+        "Romanian",
+        "Mac OS Romanian",
+        Some("x-mac-romanian"),
+    ),
+    spec("SYMBOL", "Symbol", "Mac OS Symbol", Some("x-mac-symbol")),
+    spec("THAI", "Thai", "Mac OS Thai", Some("x-mac-thai")),
+    spec(
+        "TURKISH",
+        "Turkish",
+        "Mac OS Turkish",
+        Some("x-mac-turkish"),
+    ),
 ];
 
 /// Makes an encoding that has no name in the standard.
-const fn spec(stem: &'static str, variant: &'static str, apple_name: &'static str) -> Spec {
+const fn spec(
+    stem: &'static str,
+    variant: &'static str,
+    apple_name: &'static str,
+    charset: Option<&'static str>,
+) -> Spec {
     Spec {
         stem,
         variant,
         apple_name,
+        charset,
         whatwg_name: None,
         labels: &[],
         leads: &[],
@@ -566,6 +640,7 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
         apple_name,
         whatwg_name,
         labels,
+        charset,
         ..
     } = spec;
     let BuiltTable { name, cfg, .. } = table;
@@ -577,6 +652,10 @@ fn emit_table(out: &mut String, spec: &Spec, table: &BuiltTable) {
         None => writeln!(out, "    whatwg_name: None,").unwrap(),
     }
     writeln!(out, "    labels: &{labels:?},").unwrap();
+    match charset {
+        Some(n) => writeln!(out, "    charset: Some({n:?}),").unwrap(),
+        None => writeln!(out, "    charset: None,").unwrap(),
+    }
     writeln!(out, "    directional: {},", table.directional).unwrap();
     writeln!(out, "    lossy: {},", table.lossy).unwrap();
     writeln!(out, "    complete: {},", table.complete).unwrap();
