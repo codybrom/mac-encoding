@@ -110,7 +110,7 @@ fn encode_prefix(table: &Table, rest: &str) -> Option<(&'static [u8], usize)> {
 /// for [`decode_inner`] and step 2 of the decoder.
 ///
 /// If more than one code gives the same text, the lowest code wins. Refer to
-/// [`Encoding::encode_is_lossy`] for the encodings with this condition.
+/// [`Encoding::decode_is_lossy`] for the encodings with this condition.
 pub(crate) fn encode(encoding: Encoding, text: &str) -> Result<Vec<u8>, EncodeError> {
     let table = encoding.table();
     let mut out = Vec::with_capacity(text.len());

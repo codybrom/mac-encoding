@@ -128,7 +128,7 @@ jobs do these operations:
   mapping. Thus the left-to-right form and the right-to-left form of a
   character have the same code point. Keyboard has one such condition at
   U+2423. Apple's comment for that mapping says "hence no round-trip". The
-  function `Encoding::encode_is_lossy` tells you which encodings do this. To
+  function `Encoding::decode_is_lossy` tells you which encodings do this. To
   encode text and then to decode it is always correct. Only the opposite
   sequence can give a different byte.
 

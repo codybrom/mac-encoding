@@ -60,7 +60,7 @@
 //! and byte `0x61` both decode to U+2423 OPEN BOX. Apple's comment for that
 //! mapping says "duplicates mapping for 0x61, hence no round-trip".
 //!
-//! [`Encoding::encode_is_lossy`] tells you about all four encodings.
+//! [`Encoding::decode_is_lossy`] tells you about all four encodings.
 //! [`Encoding::is_directional`] tells you about the three with directions. To
 //! encode text and then to decode it is always correct. Only the opposite
 //! sequence can give a different byte.
@@ -158,17 +158,19 @@ impl Encoding {
     ///
     /// The result is true for Mac OS Arabic, Farsi, and Hebrew. For these
     /// three encodings, the direction is also the cause of the condition in
-    /// [`Self::encode_is_lossy`]. But the two conditions are not the same.
+    /// [`Self::decode_is_lossy`]. But the two conditions are not the same.
     /// Mac OS Keyboard has the second condition and not the first.
     pub fn is_directional(self) -> bool {
         self.table().directional
     }
 
-    /// Tells you if two codes give the same text.
+    /// Tells you if two codes decode to the same text.
     ///
-    /// If the result is true, one byte can decode to text that encodes to a
-    /// different byte. The opposite sequence is always correct. To encode
-    /// text and then to decode it always gives the first text again.
+    /// If the result is true, the decoder loses data: the text does not tell
+    /// you which of the two codes the bytes had. Thus one byte can decode to
+    /// text that encodes to a different byte. The opposite sequence is always
+    /// correct. To encode text and then to decode it always gives the first
+    /// text again.
     ///
     /// The result is true for Mac OS Arabic, Farsi, Hebrew, and Keyboard. In
     /// the first three encodings, the left-to-right form and the
@@ -176,7 +178,7 @@ impl Encoding {
     /// Keyboard has one such condition at U+2423 OPEN BOX. Apple's comment
     /// for that mapping says "duplicates mapping for 0x61, hence no
     /// round-trip".
-    pub fn encode_is_lossy(self) -> bool {
+    pub fn decode_is_lossy(self) -> bool {
         self.table().lossy
     }
 

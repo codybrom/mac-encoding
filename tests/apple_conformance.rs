@@ -214,7 +214,7 @@ fn text_always_round_trips() {
 fn bytes_round_trip_unless_the_table_collides() {
     // A byte is different after the two operations only if another code
     // gives the same text. This test finds those codes in the mapping file.
-    // Thus an encoding gets this condition only if `encode_is_lossy` also
+    // Thus an encoding gets this condition only if `decode_is_lossy` also
     // changes.
     let Some(files) = sources() else { return };
     for (encoding, name, source) in &files {
@@ -252,9 +252,9 @@ fn bytes_round_trip_unless_the_table_collides() {
         }
 
         assert_eq!(
-            encoding.encode_is_lossy(),
+            encoding.decode_is_lossy(),
             saw_collision,
-            "{name}: encode_is_lossy disagrees with the file"
+            "{name}: decode_is_lossy disagrees with the file"
         );
     }
 }
@@ -407,7 +407,7 @@ fn exactly_four_encodings_are_lossy() {
     let lossy: Vec<_> = mac_encoding::ALL
         .iter()
         .copied()
-        .filter(|e| e.encode_is_lossy())
+        .filter(|e| e.decode_is_lossy())
         .collect();
     assert_eq!(
         lossy,
@@ -426,7 +426,7 @@ fn exactly_four_encodings_are_lossy() {
     assert_eq!(Encoding::Keyboard.encode("\u{2423}").unwrap(), vec![0x09]);
 
     // The two conditions are not the same.
-    assert!(Encoding::Keyboard.encode_is_lossy());
+    assert!(Encoding::Keyboard.decode_is_lossy());
     assert!(!Encoding::Keyboard.is_directional());
 }
 

@@ -6,6 +6,14 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Not compatible with 0.1:** `Encoding::encode_is_lossy` is now
+  `Encoding::decode_is_lossy`. The old name said that the encoder loses data.
+  But the decoder loses it: two codes decode to the same text, and the text
+  does not tell you which code the bytes had. The result is the same as
+  before.
+
 ## [0.1.1] - 2026-08-16
 
 No code changed in this release. The crate gives the same result as 0.1.0.
