@@ -1,6 +1,6 @@
 [package]
 name = "mac-encoding"
-version = "0.1.1"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.81"
 description = "Changes text between Apple's classic Mac OS encodings and Unicode, including Japanese, Chinese, and Korean. Obeys the WHATWG Encoding Standard."

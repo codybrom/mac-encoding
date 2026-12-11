@@ -16,7 +16,8 @@ variants from before the euro sign. The decode and encode operations obey the
 WHATWG [Encoding Standard](https://encoding.spec.whatwg.org/).
 
 The crate has no dependencies and no build script. It is `no_std` and uses
-`alloc`. It must have Rust 1.81 or later.
+`alloc`. It must have Rust 1.81 or later. Only a new minor version can make
+a later release of Rust necessary. A patch version never does.
 
 ```rust
 use mac_encoding::Encoding;
@@ -45,7 +46,7 @@ encodings, turn the feature off:
 
 ```toml
 [dependencies]
-mac-encoding = { version = "0.1", default-features = false }
+mac-encoding = { version = "1", default-features = false }
 ```
 
 ## Input in parts

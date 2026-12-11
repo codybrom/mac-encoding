@@ -6,6 +6,12 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-11
+
+This is the first stable release. From this release, the public API obeys
+Semantic Versioning. A change that is not compatible must have a new major
+version.
+
 ### Added
 
 - The four CJK encodings from Apple's mapping files: `Encoding::Japanese`,
@@ -89,6 +95,9 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   But the decoder loses it: two codes decode to the same text, and the text
   does not tell you which code the bytes had. The result is the same as
   before.
+- A rule for the Rust version: only a new minor version can make a later
+  release of Rust necessary. A patch version never does. This release must
+  have Rust 1.81 or later.
 - **Not compatible with 0.1:** `DecodeError` and `EncodeError` are
   `#[non_exhaustive]`. A program outside this crate cannot make them with a
   struct expression, and a pattern for them must have `..`.
@@ -148,6 +157,7 @@ First release.
 - The repository does not contain Apple's mapping files. `SOURCES.lock` gives
   the address and the checksum of each file.
 
-[Unreleased]: https://github.com/codybrom/mac-encoding/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/codybrom/mac-encoding/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/codybrom/mac-encoding/compare/v0.1.1...v1.0.0
 [0.1.1]: https://github.com/codybrom/mac-encoding/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/codybrom/mac-encoding/releases/tag/v0.1.0
