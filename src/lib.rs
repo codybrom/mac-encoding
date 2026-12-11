@@ -137,6 +137,15 @@
 //! assert_eq!(text, "CODE");
 //! ```
 //!
+//! # Transcoding hints
+//!
+//! Unicode has no single character for some of Apple's characters. For those
+//! characters, Apple adds a private use character from U+F860 to U+F87F
+//! after or before a standard character. Apple calls these characters
+//! "transcoding hints". They have no other effect. Most fonts have no glyph
+//! for them. [`remove_transcoding_hints`] removes them. The result does not
+//! encode back to the same bytes.
+//!
 //! # Names
 //!
 //! [`Encoding::from_label`] knows only the labels in the standard. Apple's
@@ -174,6 +183,7 @@ pub use error::{DecodeError, EncodeError};
 pub use stream::{Decoder, Encoder};
 pub use tables::{Encoding, ALL};
 
+use alloc::borrow::Cow;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
@@ -463,6 +473,38 @@ impl Encoding {
 /// space. Thus this crate does not use `str::trim`.
 fn trim_ascii_whitespace(text: &str) -> &str {
     text.trim_matches(|c| matches!(c, '\t' | '\n' | '\x0C' | '\r' | ' '))
+}
+
+/// Removes Apple's transcoding hints, U+F860 to U+F87F.
+///
+/// Apple's file `CORPCHAR.TXT` gives these characters. U+F860 to U+F86B
+/// come before a group of characters. U+F870 to U+F87F come after a
+/// character. They tell a converter which code to use. They "have no other
+/// effect", and most fonts have no glyph for them. Remove them before you
+/// show decoded text or give it to a program that does not know them.
+///
+/// The result does not encode back to the same bytes. For example, in Mac
+/// OS Japanese, the code `0xEB41` is IDEOGRAPHIC COMMA with U+F87E. Without
+/// U+F87E, the text encodes to `0x8141`. Keep the decoded text if you must
+/// encode it again.
+///
+/// The function does not change the other private use characters. For
+/// example, U+F8FF is the Apple logo, and U+F880 and U+F881 are characters
+/// in Mac OS Chinese.
+///
+/// ```
+/// # use mac_encoding::{remove_transcoding_hints, Encoding};
+/// let text = Encoding::Symbol.decode(&[0xE2]);
+/// assert_eq!(text, "\u{00AE}\u{F87F}");
+/// assert_eq!(remove_transcoding_hints(&text), "\u{00AE}");
+/// ```
+pub fn remove_transcoding_hints(text: &str) -> Cow<'_, str> {
+    let is_hint = |c: char| ('\u{F860}'..='\u{F87F}').contains(&c);
+    if text.contains(is_hint) {
+        Cow::Owned(text.chars().filter(|c| !is_hint(*c)).collect())
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 impl fmt::Display for Encoding {

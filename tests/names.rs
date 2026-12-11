@@ -1,6 +1,7 @@
-//! Tests for the names of the encodings.
+//! Tests for the names of the encodings, and for
+//! [`mac_encoding::remove_transcoding_hints`].
 
-use mac_encoding::Encoding;
+use mac_encoding::{remove_transcoding_hints, Encoding};
 
 /// Gives all the names of an encoding that [`Encoding::from_name`] knows.
 fn names(encoding: Encoding) -> Vec<&'static str> {
@@ -93,5 +94,40 @@ fn charset_names_are_the_names_of_corefoundation() {
             encoding == Encoding::Keyboard,
             "{encoding}"
         );
+    }
+}
+
+#[test]
+fn hints_are_removed_and_other_characters_stay() {
+    assert_eq!(remove_transcoding_hints("\u{00AE}\u{F87F}"), "\u{00AE}");
+    // A hint for a group comes before the group.
+    assert_eq!(remove_transcoding_hints("\u{F860}AB"), "AB");
+    // The Apple logo and the metric characters are not hints.
+    let kept = "\u{F8FF}\u{F880}\u{F881}\u{F85F}";
+    assert_eq!(remove_transcoding_hints(kept), kept);
+    // Text with no hint is not copied.
+    assert!(matches!(
+        remove_transcoding_hints("CODE"),
+        std::borrow::Cow::Borrowed("CODE")
+    ));
+}
+
+#[test]
+fn removing_hints_never_removes_a_standard_character() {
+    // Each decoded text, with its hints removed, is not empty. Thus each
+    // code shows a character that is not a hint.
+    for encoding in mac_encoding::ALL.iter().copied() {
+        for lead in 0..=0xFFu8 {
+            let one = encoding.decode(&[lead]);
+            assert!(!remove_transcoding_hints(&one).is_empty(), "{encoding}");
+            for trail in 0..=0xFFu8 {
+                if let Ok(text) = encoding.decode_strict(&[lead, trail]) {
+                    assert!(
+                        !remove_transcoding_hints(&text).is_empty(),
+                        "{encoding}: {lead:02X}{trail:02X}"
+                    );
+                }
+            }
+        }
     }
 }

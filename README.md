@@ -135,7 +135,7 @@ The command `cargo test` runs from a new clone. Most of the tests read only
 - `tests/stream.rs` makes random input with a fixed start value. It divides
   the input into parts at random positions. The result for the parts must be
   the same as the result for all the input at one time.
-- `tests/names.rs` examines the names.
+- `tests/names.rs` examines the names and the transcoding hints.
 
 Two test files also read the files in `data/`:
 
@@ -220,6 +220,12 @@ the four tables have approximately 38,000 two-byte codes.
   the codes `0xF040` to `0xFCFC`. But its notes give a rule for them: they map
   to the private use characters U+E000 to U+E98B. The generator adds these
   codes from that rule.
+
+- **Apple adds transcoding hints.** Unicode has no single character for some
+  of Apple's characters. For those characters, Apple adds a private use
+  character from U+F860 to U+F87F. Most fonts have no glyph for these hints.
+  `remove_transcoding_hints` removes them. The result does not encode back to
+  the same bytes.
 
 ## What this crate does not have
 
