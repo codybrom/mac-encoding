@@ -9,6 +9,9 @@
 //! Each error also gives a position. The standard does not ask for this. But
 //! a program that cannot encode a resource must tell you which part of the
 //! text caused the error.
+//!
+//! The two types are `#[non_exhaustive]`. Thus a later version can add a
+//! field and not break your program. Use `..` when you match on them.
 
 use core::fmt;
 
@@ -16,6 +19,7 @@ use crate::Encoding;
 
 /// The encoding has no byte for this character.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct EncodeError {
     /// The encoding with no byte for [`Self::code_point`].
     pub encoding: Encoding,
@@ -46,6 +50,7 @@ impl core::error::Error for EncodeError {}
 /// all encodings do not give this error. [`Encoding::defines_every_byte`]
 /// tells you which encodings have a mapping for all bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DecodeError {
     /// The encoding with no code point for [`Self::byte`].
     pub encoding: Encoding,

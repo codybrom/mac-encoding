@@ -13,6 +13,9 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   But the decoder loses it: two codes decode to the same text, and the text
   does not tell you which code the bytes had. The result is the same as
   before.
+- **Not compatible with 0.1:** `DecodeError` and `EncodeError` are
+  `#[non_exhaustive]`. A program outside this crate cannot make them with a
+  struct expression, and a pattern for them must have `..`.
 
 ## [0.1.1] - 2026-08-16
 
