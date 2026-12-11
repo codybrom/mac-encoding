@@ -378,7 +378,7 @@ def styl_runs(res: Resources) -> str:
     return "".join(lines)
 
 
-def pascal(data: bytes, i: int) -> bytes:
+def read_pascal(data: bytes, i: int) -> bytes:
     """Gives the Pascal string at offset i: a length byte, then the bytes.
     Raises IndexError if the string goes past the end of data. A slice past
     the end gives fewer bytes and no error. Thus this function examines the
@@ -398,11 +398,11 @@ def strings(res: Resources) -> tuple[list[bytes], int]:
     for (rtype, _), data in sorted(res.items()):
         try:
             if rtype == b"STR ":
-                out.append(pascal(data, 0))
+                out.append(read_pascal(data, 0))
             elif rtype == b"STR#":
                 i = 2
                 for _ in range(struct.unpack(">H", data[:2])[0]):
-                    string = pascal(data, i)
+                    string = read_pascal(data, i)
                     out.append(string)
                     i += 1 + len(string)
         except (IndexError, struct.error):
