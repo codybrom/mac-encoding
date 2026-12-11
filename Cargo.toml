@@ -39,3 +39,5 @@ path = "src/lib.rs"
 
 [workspace]
 members = ["tools/generate-tables"]
+# The fuzz crate runs only on the nightly toolchain. It has its own workspace.
+exclude = ["fuzz"]

@@ -1,0 +1,35 @@
+[package]
+name = "mac-encoding-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[[bin]]
+bench = false
+doc = false
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+
+[[bin]]
+bench = false
+doc = false
+name = "encode"
+path = "fuzz_targets/encode.rs"
+test = false
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# An independent decomposition (NFD). The fuzz targets compare the text
+# before and after the encoder with it.
+unicode-normalization = "0.1"
+
+[dependencies.mac-encoding]
+path = ".."
+
+# This crate is not part of the workspace of the library.
+[workspace]
+members = ["."]

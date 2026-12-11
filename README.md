@@ -405,6 +405,20 @@ the four tables have approximately 38,000 two-byte codes.
 cargo run --release --example throughput
 ```
 
+## Fuzz tests
+
+The directory `fuzz/` has two targets for `cargo-fuzz`. They run only on the
+nightly toolchain:
+
+```sh
+cargo +nightly fuzz run decode
+cargo +nightly fuzz run encode
+```
+
+The targets examine the same conditions as the tests, with input from the
+fuzzer. The encode target also compares the text before and after the encoder
+with an independent decomposition, from the crate `unicode-normalization`.
+
 ## What this crate does not have
 
 Apple's notes describe font variants of Mac OS Japanese, for example the

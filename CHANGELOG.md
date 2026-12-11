@@ -69,6 +69,7 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tests/script.rs`, which examines the script codes, the region codes, the
   language codes, the font ID ranges, and the `TextEncoding` numbers.
 - `tests/codes.rs` and `tests/decomposed.rs`.
+- Fuzz targets for `cargo-fuzz` in `fuzz/`.
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 - `examples/throughput.rs`, which measures the speed of each encoding.
