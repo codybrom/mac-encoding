@@ -53,6 +53,19 @@ jobs:
           fi
           echo "the tag and Cargo.toml both give $version"
 
+      # The entry in CHANGELOG.md says "Unreleased" until the release. Its
+      # heading must have the date of the release before the upload.
+      - name: Check that CHANGELOG.md has a date for this version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          heading="$(awk -v h="## [$version] - " 'index($0, h) == 1 { print; exit }' CHANGELOG.md)"
+          if ! printf '%s\n' "$heading" | grep -Eq ' - [0-9]{4}-[0-9]{2}-[0-9]{2}$'; then
+            echo "CHANGELOG.md gives no date for $version: ${heading:-no entry}" >&2
+            exit 1
+          fi
+          echo "$heading"
+
       # The repository does not contain Apple's mapping files. Without them,
       # the comparison tests write a notice and stop.
       - name: Download the mapping files

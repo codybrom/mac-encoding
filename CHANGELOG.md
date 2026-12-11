@@ -79,6 +79,8 @@ obey [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `tests/stream.rs`, which compares the results for random input in parts
   with the results for all the input at one time.
 - `examples/throughput.rs`, which measures the speed of each encoding.
+- The release workflow stops before the upload if the entry for the version
+  in `CHANGELOG.md` has no date.
 
 ### Changed
 
