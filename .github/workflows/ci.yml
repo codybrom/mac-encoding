@@ -35,8 +35,15 @@ jobs:
       - name: Test
         run: cargo test --workspace --all-targets
 
+      # The feature `cjk` is on by default. These tests examine the crate
+      # without it.
+      - name: Test without the CJK encodings
+        run: cargo test --all-targets --no-default-features
+
       - name: Test the documentation
-        run: cargo test --doc
+        run: |
+          cargo test --doc
+          cargo test --doc --no-default-features
 
   lint:
     name: Format and lint
@@ -51,7 +58,16 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Check the code with clippy
-        run: cargo clippy --workspace --all-targets
+        run: |
+          cargo clippy --workspace --all-targets
+          cargo clippy --all-targets --no-default-features
+
+      # The fuzz targets run only on the nightly toolchain, but they compile
+      # on stable. This step makes sure that they compile.
+      - name: Check the fuzz targets
+        run: |
+          cargo fmt --manifest-path fuzz/Cargo.toml --check
+          cargo check --manifest-path fuzz/Cargo.toml
 
   no-std:
     name: Build without std
@@ -64,7 +80,9 @@ jobs:
         run: rustup target add thumbv7em-none-eabi
 
       - name: Build
-        run: cargo build --lib --target thumbv7em-none-eabi
+        run: |
+          cargo build --lib --target thumbv7em-none-eabi
+          cargo build --lib --target thumbv7em-none-eabi --no-default-features
 
   tables:
     name: The tables agree with the sources

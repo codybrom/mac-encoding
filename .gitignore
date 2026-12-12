@@ -4,6 +4,16 @@
 # Rust build artifacts
 /target/
 
+# The results of cargo-fuzz. The corpus and the crashes are large, and a run
+# makes them again.
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+/fuzz/coverage/
+
+# The bytecode that Python writes for scripts/extract-anthology.py
+__pycache__/
+
 # The backup files that `cargo fix` and `cargo clippy --fix` make
 **/*.rs.bk
 

@@ -8,9 +8,9 @@
 # persons. Thus the repository keeps the tables in src/tables.rs and the
 # addresses in SOURCES.lock.
 #
-# You need this script only to write the tables again or to do the comparison
-# tests. To build the crate or to use it, you need neither this script nor the
-# directory data/.
+# Use this script only to write the tables again or to do the comparison
+# tests. This script and the directory data/ are not necessary to build the
+# crate or to use it.
 #
 #   ./scripts/fetch-sources.sh     # download the files and check them
 #   cargo run -p generate-tables   # write src/tables.rs again
@@ -34,7 +34,7 @@ if command -v shasum >/dev/null 2>&1; then
 elif command -v sha256sum >/dev/null 2>&1; then
   digest() { sha256sum "$1" | cut -d' ' -f1; }
 else
-  echo "this script needs shasum or sha256sum" >&2
+  echo "this script must have shasum or sha256sum" >&2
   exit 1
 fi
 

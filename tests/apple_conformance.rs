@@ -6,10 +6,16 @@
 //! wrong sequence. If it does, these tests do not agree with it. Two parsers
 //! that agree with each other give more confidence than one.
 //!
-//! The repository does not contain Apple's mapping files. Thus these tests
-//! need `./scripts/fetch-sources.sh` first. Without the directory `data/`,
-//! the tests write a notice and stop. They do not fail. If `data/` has only
-//! some of the files, the test `sources_are_complete_when_present` fails.
+//! The repository does not contain Apple's mapping files. Thus do
+//! `./scripts/fetch-sources.sh` before these tests. Without the directory
+//! `data/`, the tests write a notice and stop. They do not fail. If `data/`
+//! has only some of the files, the test `sources_are_complete_when_present`
+//! fails.
+//!
+//! Apple publishes no file for the old variants, for example Mac OS Roman
+//! before Mac OS 8.5. The notes in the file of each encoding give the old
+//! mappings. [`VARIANTS`] copies those notes. The tests change the lines of
+//! the file and then compare the variant with the result.
 
 use std::path::PathBuf;
 
@@ -20,6 +26,10 @@ const FILES: &[(Encoding, &str)] = &[
     (Encoding::Arabic, "ARABIC"),
     (Encoding::Celtic, "CELTIC"),
     (Encoding::CentralEuropean, "CENTEURO"),
+    #[cfg(feature = "cjk")]
+    (Encoding::ChineseSimplified, "CHINSIMP"),
+    #[cfg(feature = "cjk")]
+    (Encoding::ChineseTraditional, "CHINTRAD"),
     (Encoding::Croatian, "CROATIAN"),
     (Encoding::Cyrillic, "CYRILLIC"),
     (Encoding::Devanagari, "DEVANAGA"),
@@ -32,13 +42,92 @@ const FILES: &[(Encoding, &str)] = &[
     (Encoding::Hebrew, "HEBREW"),
     (Encoding::Icelandic, "ICELAND"),
     (Encoding::Inuit, "INUIT"),
+    #[cfg(feature = "cjk")]
+    (Encoding::Japanese, "JAPANESE"),
     (Encoding::Keyboard, "KEYBOARD"),
+    #[cfg(feature = "cjk")]
+    (Encoding::Korean, "KOREAN"),
     (Encoding::Roman, "ROMAN"),
     (Encoding::Romanian, "ROMANIAN"),
     (Encoding::Symbol, "SYMBOL"),
     (Encoding::Thai, "THAI"),
     (Encoding::Turkish, "TURKISH"),
 ];
+
+/// A byte and its old code point, or `None` for a byte with no character.
+type Change = (u8, Option<u32>);
+
+/// Each old variant, the file of its encoding, and the changes that the notes
+/// in that file give.
+const VARIANTS: &[(Encoding, &str, &[Change])] = &[
+    // CROATIAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (
+        Encoding::CroatianCurrencySign,
+        "CROATIAN",
+        &[(0xDB, Some(0xA4))],
+    ),
+    // CYRILLIC.TXT: "1. The Cyrillic currency sign variant ... 0xA2 U+00A2
+    // CENT SIGN, 0xB6 U+2202 PARTIAL DIFFERENTIAL, 0xFF U+00A4 CURRENCY
+    // SIGN".
+    (
+        Encoding::CyrillicCurrencySign,
+        "CYRILLIC",
+        &[(0xA2, Some(0xA2)), (0xB6, Some(0x2202)), (0xFF, Some(0xA4))],
+    ),
+    // CYRILLIC.TXT: "2. The Ukrainian currency sign variant ... 0xFF U+00A4
+    // CURRENCY SIGN".
+    (
+        Encoding::UkrainianCurrencySign,
+        "CYRILLIC",
+        &[(0xFF, Some(0xA4))],
+    ),
+    // GREEK.TXT: "Before Mac OS 9.2.2, code point 0x9C was SOFT HYPHEN
+    // (U+00AD), and code point 0xFF was undefined."
+    (
+        Encoding::GreekNoEuroSign,
+        "GREEK",
+        &[(0x9C, Some(0xAD)), (0xFF, None)],
+    ),
+    // ICELAND.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (
+        Encoding::IcelandicCurrencySign,
+        "ICELAND",
+        &[(0xDB, Some(0xA4))],
+    ),
+    // ROMAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (Encoding::RomanCurrencySign, "ROMAN", &[(0xDB, Some(0xA4))]),
+    // ROMANIAN.TXT: "Before Mac OS 8.5, code point 0xDB was CURRENCY SIGN".
+    (
+        Encoding::RomanianCurrencySign,
+        "ROMANIAN",
+        &[(0xDB, Some(0xA4))],
+    ),
+];
+
+/// Changes the lines of a mapping file for an old variant. Each change
+/// replaces the line of its byte, or removes the line.
+fn apply(source: &str, changes: &[Change]) -> String {
+    let mut out = String::new();
+    let mut done = 0;
+    for line in source.lines() {
+        let change = changes
+            .iter()
+            .find(|(byte, _)| line.starts_with(&format!("0x{byte:02X}\t")));
+        match change {
+            Some((byte, Some(value))) => {
+                out.push_str(&format!("0x{byte:02X}\t0x{value:04X}\n"));
+                done += 1;
+            }
+            Some((_, None)) => done += 1,
+            None => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    assert_eq!(done, changes.len(), "a change has no line in the file");
+    out
+}
 
 fn data_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/apple")
@@ -59,22 +148,23 @@ fn sources() -> Option<Vec<(Encoding, &'static str, String)>> {
         return None;
     }
 
-    Some(
-        FILES
-            .iter()
-            .map(|(encoding, stem)| {
-                let path = data_dir().join(format!("{stem}.TXT"));
-                let source = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-                    panic!(
-                        "the directory data/ exists, but this program cannot read {}: {e}\n\
-                         Do ./scripts/fetch-sources.sh again.",
-                        path.display()
-                    )
-                });
-                (*encoding, *stem, source)
-            })
-            .collect(),
-    )
+    let read = |stem: &str| {
+        let path = data_dir().join(format!("{stem}.TXT"));
+        std::fs::read_to_string(&path).unwrap_or_else(|e| {
+            panic!(
+                "the directory data/ exists, but this program cannot read {}: {e}\n\
+                 Do ./scripts/fetch-sources.sh again.",
+                path.display()
+            )
+        })
+    };
+    let files = FILES
+        .iter()
+        .map(|(encoding, stem)| (*encoding, *stem, read(stem)));
+    let variants = VARIANTS
+        .iter()
+        .map(|(encoding, stem, changes)| (*encoding, *stem, apply(&read(stem), changes)));
+    Some(files.chain(variants).collect())
 }
 
 struct Mapping {
@@ -145,14 +235,36 @@ fn sources_are_complete_when_present() {
 
 #[test]
 fn every_encoding_has_a_source_file() {
-    // This test needs only the list, not the mapping files. Thus it always
+    // This test reads only the list, not the mapping files. Thus it always
     // runs.
-    assert_eq!(FILES.len(), mac_encoding::ALL.len());
+    assert_eq!(FILES.len() + VARIANTS.len(), mac_encoding::ALL.len());
     for encoding in mac_encoding::ALL.iter().copied() {
         assert!(
-            FILES.iter().any(|(e, _)| *e == encoding),
+            FILES.iter().any(|(e, _)| *e == encoding)
+                || VARIANTS.iter().any(|(e, _, _)| *e == encoding),
             "{encoding} has no source file"
         );
+    }
+}
+
+#[test]
+fn each_variant_differs_only_at_its_changes() {
+    // This test reads only the tables. Thus it always runs.
+    for (variant, stem, changes) in VARIANTS {
+        let (base, _) = FILES.iter().find(|(_, s)| s == stem).unwrap();
+        for byte in 0..=255u8 {
+            let change = changes.iter().find(|(b, _)| *b == byte);
+            let expected = match change {
+                Some((_, Some(value))) => Ok(char::from_u32(*value).unwrap().to_string()),
+                Some((_, None)) => Err(()),
+                None => base.decode_strict(&[byte]).map_err(|_| ()),
+            };
+            assert_eq!(
+                variant.decode_strict(&[byte]).map_err(|_| ()),
+                expected,
+                "{variant}: byte {byte:#04X}"
+            );
+        }
     }
 }
 
@@ -213,8 +325,8 @@ fn text_always_round_trips() {
 fn bytes_round_trip_unless_the_table_collides() {
     // A byte is different after the two operations only if another code
     // gives the same text. This test finds those codes in the mapping file.
-    // Thus an encoding cannot get this condition unless `encode_is_lossy`
-    // also changes.
+    // Thus an encoding gets this condition only if `decode_is_lossy` also
+    // changes.
     let Some(files) = sources() else { return };
     for (encoding, name, source) in &files {
         let mappings = parse(source);
@@ -251,9 +363,9 @@ fn bytes_round_trip_unless_the_table_collides() {
         }
 
         assert_eq!(
-            encoding.encode_is_lossy(),
+            encoding.decode_is_lossy(),
             saw_collision,
-            "{name}: encode_is_lossy disagrees with the file"
+            "{name}: decode_is_lossy disagrees with the file"
         );
     }
 }
@@ -406,7 +518,7 @@ fn exactly_four_encodings_are_lossy() {
     let lossy: Vec<_> = mac_encoding::ALL
         .iter()
         .copied()
-        .filter(|e| e.encode_is_lossy())
+        .filter(|e| e.decode_is_lossy())
         .collect();
     assert_eq!(
         lossy,
@@ -425,7 +537,7 @@ fn exactly_four_encodings_are_lossy() {
     assert_eq!(Encoding::Keyboard.encode("\u{2423}").unwrap(), vec![0x09]);
 
     // The two conditions are not the same.
-    assert!(Encoding::Keyboard.encode_is_lossy());
+    assert!(Encoding::Keyboard.decode_is_lossy());
     assert!(!Encoding::Keyboard.is_directional());
 }
 
@@ -444,12 +556,16 @@ fn only_the_bidi_tables_are_directional() {
 
 #[test]
 fn ascii_is_not_assumed_to_be_transparent() {
-    // Three encodings give other characters to the printable ASCII bytes. If
+    // Four encodings give other characters to the printable ASCII bytes. If
     // a later change puts the ASCII rule of the standard into the decoder,
     // this test fails.
     assert_eq!(Encoding::Symbol.decode(b"A"), "\u{0391}"); // GREEK CAPITAL ALPHA
     assert_ne!(Encoding::Dingbats.decode(b"a"), "a");
     assert_ne!(Encoding::Keyboard.decode(b"a"), "a");
+    // In Mac OS Japanese, byte 0x5C is YEN SIGN. Byte 0x80 is REVERSE
+    // SOLIDUS.
+    #[cfg(feature = "cjk")]
+    assert_eq!(Encoding::Japanese.decode(b"\\"), "\u{00A5}");
 
     let reassigns =
         |e: Encoding| (0x20..=0x7Eu8).any(|b| e.decode(&[b]) != (b as char).to_string());
@@ -460,15 +576,21 @@ fn ascii_is_not_assumed_to_be_transparent() {
         .collect();
     assert_eq!(
         found,
-        vec![Encoding::Dingbats, Encoding::Keyboard, Encoding::Symbol]
+        vec![
+            Encoding::Dingbats,
+            #[cfg(feature = "cjk")]
+            Encoding::Japanese,
+            Encoding::Keyboard,
+            Encoding::Symbol
+        ]
     );
 }
 
 #[test]
 fn two_byte_codes_win_over_one_byte_codes() {
-    // Only the Indic tables have two-byte codes. In Mac OS Devanagari, the
-    // code 0xE8+0xE9 is VIRAMA with ZWJ. Two one-byte codes give different
-    // text.
+    // In the Indic tables, each byte of a two-byte code also has a one-byte
+    // mapping. In Mac OS Devanagari, the code 0xE8+0xE9 is VIRAMA with ZWJ.
+    // Two one-byte codes give different text.
     assert_eq!(
         Encoding::Devanagari.decode(&[0xE8, 0xE9]),
         "\u{094D}\u{200D}"
@@ -502,13 +624,15 @@ fn scalar_sequences_win_over_single_scalars() {
 #[test]
 fn defines_every_byte_matches_the_tables() {
     // Almost all tables have a mapping for all 256 bytes. The font encodings
-    // do not.
+    // and the CJK encodings do not.
     for encoding in mac_encoding::ALL.iter().copied() {
         let complete = (0..=255u8).all(|b| encoding.decode_strict(&[b]).is_ok());
         assert_eq!(encoding.defines_every_byte(), complete, "{encoding}");
     }
     assert!(Encoding::Roman.defines_every_byte());
     assert!(!Encoding::Symbol.defines_every_byte());
+    #[cfg(feature = "cjk")]
+    assert!(!Encoding::Japanese.defines_every_byte());
 }
 
 #[test]

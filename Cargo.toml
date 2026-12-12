@@ -1,32 +1,43 @@
-[workspace]
-members = ["tools/generate-tables"]
-
 [package]
 name = "mac-encoding"
-version = "0.1.1"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.81"
-description = "Changes text between Apple's classic Mac OS encodings and Unicode. Obeys the WHATWG Encoding Standard."
-keywords = ["macroman", "macintosh", "encoding", "unicode", "classic-mac"]
-categories = ["encoding", "text-processing", "no-std"]
-license = "MIT OR Apache-2.0"
-repository = "https://github.com/codybrom/mac-encoding"
+description = "Changes text between Apple's classic Mac OS encodings and Unicode, including Japanese, Chinese, and Korean. Obeys the WHATWG Encoding Standard."
 documentation = "https://docs.rs/mac-encoding"
 readme = "README.md"
-authors = ["Cody Bromley"]
+repository = "https://github.com/codybrom/mac-encoding"
+license = "MIT OR Apache-2.0"
+keywords = ["cjk", "classic-mac", "macintosh", "macroman", "unicode"]
+categories = ["encoding", "no-std", "text-processing"]
 # This package has the tables in src/. It does not have Apple's mapping
 # files. SOURCES.lock gives their addresses. ./scripts/fetch-sources.sh
 # downloads them.
 include = [
-    "src/**",
-    "tests/**",
-    "SOURCES.lock",
-    "scripts/**",
-    "README.md",
-    "CHANGELOG.md",
-    "LICENSE-MIT",
-    "LICENSE-APACHE",
+  "src/**",
+  "tests/**",
+  "examples/**",
+  "SOURCES.lock",
+  "scripts/**",
+  "README.md",
+  "CHANGELOG.md",
+  "LICENSE-MIT",
+  "LICENSE-APACHE",
 ]
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = ["cjk"]
+# The four CJK encodings: Japanese, Chinese Simplified, Chinese Traditional,
+# and Korean. Their tables add approximately 310 KB to a program.
+cjk = []
 
 [lib]
 path = "src/lib.rs"
+
+[workspace]
+members = ["tools/generate-tables"]
+# The fuzz crate runs only on the nightly toolchain. It has its own workspace.
+exclude = ["fuzz"]

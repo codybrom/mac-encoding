@@ -16,6 +16,8 @@
 c66a997335e65f40aeee8fd63cd1d3b04b74ad50bf32fbf3e4d7214c9497d428  apple/ARABIC.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ARABIC.TXT
 cbc9da3acce632533cf4b8661b4ee3ab16dc510f782aca99bad8a4fa1a0cc99e  apple/CELTIC.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/CELTIC.TXT
 5f2e262a66a7d08317555835dcc8445f4666928f13f84a19951b19b42fe0b623  apple/CENTEURO.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/CENTEURO.TXT
+0f60d32fc7b4f026ac365ccece18b3031c03be72131ef19ee51ae566851855e3  apple/CHINSIMP.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/CHINSIMP.TXT
+7e541bfa1d7774bb33cb3de558102b65e1c4dcf76acbbfc263b2288f4d993569  apple/CHINTRAD.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/CHINTRAD.TXT
 59bb8a4d97933c2be2d3b9c0c62ffc8904ceb2a5582d180e52c77a30a45a66de  apple/CORPCHAR.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/CORPCHAR.TXT
 cd3b6a79271664df7e4a935766906961bcfc6bf85cc8b9c877381a22044cf84e  apple/CROATIAN.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/CROATIAN.TXT
 092ca7d0fe584b3fde176af4f2a175ceeba07b4c1a1c0b472c2016a6c92eafcc  apple/CYRILLIC.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/CYRILLIC.TXT
@@ -29,7 +31,9 @@ da5a0002ef60c33054d9c52b934af29757f86bf2fac4669fe2e825c1b6aa2f69  apple/GURMUKHI
 1d3e6c3ca5e0f242df9c22fd5d8ddc669f6b60015bac1c3b7cead487523bf9bf  apple/HEBREW.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/HEBREW.TXT
 39b8d242bd0995a3b9f205273f098c1ff9bab4505a213c4e0313a700e47f26ce  apple/ICELAND.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ICELAND.TXT
 c530d850057be2641415091543c1b0cbb504138fd1773a2fd6bf2a2538d45a58  apple/INUIT.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/INUIT.TXT
+a0443474f88dd56c8de52189b8c07c9098b77a396607afe46ed05ff1e8356af4  apple/JAPANESE.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/JAPANESE.TXT
 b9b0aca8210c5fe24e2b58bac31d0ef121a4494e3c55cd2bf60e431d665a15dc  apple/KEYBOARD.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/KEYBOARD.TXT
+23a9bbc95c5dc668a945a6ac07fd2697d353836312df35e3398e0af4c946ebcd  apple/KOREAN.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/KOREAN.TXT
 18e571645be895e9553ed5c842ea8f65f9c5d3c9ccb43e66e0c33a132ed0d721  apple/ROMAN.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ROMAN.TXT
 a05436e00507e757e8badb5d582985b3c9d765b07609c2aeae9033dcfa02f43a  apple/ROMANIAN.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ROMANIAN.TXT
 b8c529daba09a45872ec3b493e944680528206b829193594dcdd774a02d49d12  apple/SYMBOL.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/SYMBOL.TXT
@@ -38,5 +42,15 @@ afce027def8db108de0607a76f1aae00787a4b2c7a44f68a359d9053c50a30bf  apple/TURKISH.
 5a121b8f45b0a32db3df63c79deba201cd22b2f7624f240c8e4ea1e45910bb04  apple/UKRAINE.TXT  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/UKRAINE.TXT
 238758a906d84ec9bd2c5934738768ea96a9c9f9b1a7465741720cdf3ca48391  apple/ReadMe.txt  https://www.unicode.org/Public/MAPPINGS/VENDORS/APPLE/ReadMe.txt
 
-# WHATWG Encoding Standard index, used only to cross-check Mac OS Roman.
+# The Unicode Character Database, version 17.0.0. The generator reads the
+# canonical decompositions in this file. Refer to "Decomposed text" in the
+# generator.
+2e1efc1dcb59c575eedf5ccae60f95229f706ee6d031835247d843c11d96470c  unicode/UnicodeData.txt  https://www.unicode.org/Public/17.0.0/ucd/UnicodeData.txt
+
+# WHATWG Encoding Standard indexes. The tests compare them with the tables.
+# The generator does not read them.
 5e2b0aa162f3032cf6c96a119f59f698da80c16d58014080a6bd246d7ade3c38  whatwg/index-macintosh.txt  https://encoding.spec.whatwg.org/index-macintosh.txt
+08e24270c8e95d998c994c03f907e972480dc01f58743e078654cc466203c8ff  whatwg/index-big5.txt  https://encoding.spec.whatwg.org/index-big5.txt
+89af20dd867c84cefb710b1790229786cfef2bf11916361a210d81b90381e267  whatwg/index-euc-kr.txt  https://encoding.spec.whatwg.org/index-euc-kr.txt
+746b3c55f1a8ec4b90b451f384437a17fd37cd51cd668456a28071a758d10784  whatwg/index-gb18030.txt  https://encoding.spec.whatwg.org/index-gb18030.txt
+341dcde7e8b984e9c7bbf5ed75c8da7c6087d47083a1a2b3ed558bfd5bef9468  whatwg/index-jis0208.txt  https://encoding.spec.whatwg.org/index-jis0208.txt

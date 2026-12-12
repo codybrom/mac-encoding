@@ -1,7 +1,7 @@
 //! Mac OS Roman, for classic Mac OS resource text.
 //!
 //! This module is a short front for [`Encoding::Roman`]. Persons who work
-//! with resources use this encoding much more than the other 20 encodings.
+//! with resources use this encoding much more than the other encodings.
 //! The module operates on resource type codes and on string resources. For
 //! all other work, use [`Encoding`].
 //!
@@ -11,13 +11,14 @@
 //! `index-macintosh.txt` in the standard, which gives the `macintosh`
 //! encoding. The tests in `tests/whatwg_conformance.rs` compare the two.
 //!
-//! # Two bytes that need an explanation
+//! # Two bytes that have an explanation
 //!
 //! Byte `0xDB` is `€` U+20AC. Before Mac OS 8.5, it was `¤` U+00A4. Apple
 //! Technote TN1140 gives this change. Apple's table and the standard both
 //! have the new value. Thus this crate has it also. Text from before Mac OS
 //! 8.5 with a currency sign decodes to a euro sign. The bytes alone do not
-//! show you which of the two characters the text had.
+//! show you which of the two characters the text had. For text from before
+//! Mac OS 8.5, use [`Encoding::RomanCurrencySign`].
 //!
 //! Byte `0xF0` is the Apple logo. Unicode has no character for it. The
 //! mapping uses U+F8FF, which is a private use character. Thus it has a
